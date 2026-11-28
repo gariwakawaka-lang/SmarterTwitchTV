@@ -8450,8 +8450,16 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 29 2026',
-        WebTag: 802, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 803, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 803)',
+                changes: [
+                    'Player: avoid duplicate native video resize commands when switching between full-screen and side-by-side chat',
+                    'Player: keep the current feed preview playing while the next stream playlist loads, cancel stale preview switches, and ignore late playlist responses',
+                    'Player: add clear sequence numbers to stream cards in the left live-feed panel'
+                ]
+            },
             {
                 title: 'November 29 2026 (Web 802)',
                 changes: [
@@ -31662,7 +31670,8 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                 Play_StoreChatFullScreen();
             }
 
-            Play_SetChatSideBySide();
+            // Play_SetFullScreen applies the native video size once below.
+            Play_SetChatSideBySide(true);
         }
 
         if (Main_IsOn_OSInterface) {
@@ -31741,7 +31750,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         ]
     ];
 
-    function Play_SetChatSideBySide() {
+    function Play_SetChatSideBySide(skipNativeResize) {
         if (PlayExtra_PicturePicture) {
             Play_chat_container.style.width = Play_ChatFullScreenSizes[1][3].width;
             Play_chat_container.style.left = Play_ChatFullScreenSizes[1][3].left;
@@ -31759,7 +31768,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             Main_getElementById('play_chat_dialog').style.marginTop = Play_ChatSizeVal[3].dialogTop + '%';
             Play_chat_container.style.top = '0.2%';
 
-            if (Main_IsOn_OSInterface) OSInterface_mupdatesize(Play_isFullScreen);
+            if (Main_IsOn_OSInterface && !skipNativeResize) OSInterface_mupdatesize(Play_isFullScreen);
 
             Play_controls[Play_controlsChatPos].values = STR_CHAT_SIDE_ARRAY;
             Play_controls[Play_controlsChatSize].values = ['10%', '15%', '20%', '25%', '30%', '35%', '40%'];
@@ -55095,6 +55104,8 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     var Sidepannel_Positions = {};
 
     var Sidepannel_AnimationTimeout = 200; //Same value as side_panel_holder_ani
+    // Invalidates delayed preview work whenever the selected feed card changes.
+    var Sidepannel_PreviewSelectionGeneration = 0;
 
     /* The browsing scene is hidden while video plays. Reparent its existing feed overlay
      * into scene2 for player mode, then put it back exactly where it came from on close. */
@@ -55346,6 +55357,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Sidepannel_UpdateThumb() {
+        Sidepannel_PreviewSelectionGeneration++;
         // Keep the large browse card hidden over the main video, but retain the native
         // side-player preview while the user moves through the stream list.
         if (Sidepannel_PlayerMode) {
@@ -55362,7 +55374,11 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                 Sidepannel_ObjNotNull()
             ) {
                 var playerModeChannelId = UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed][14];
-                if ((!Play_PreviewId || !Main_A_equals_B(playerModeChannelId, Play_PreviewId)) && !Play_PreviewVideoEnded) {
+                if (Play_PreviewId && Main_A_equals_B(playerModeChannelId, Play_PreviewId)) {
+                    // Returning to the preview that is already playing cancels a stale pending switch.
+                    Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
+                    Sidepannel_CheckIfIsLiveStartId = null;
+                } else if (!Play_PreviewVideoEnded) {
                     Sidepannel_CheckIfIsLiveStart();
                 }
                 Play_PreviewVideoEnded = false;
@@ -55379,10 +55395,11 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                 if (Sidepannel_ObjNotNull()) {
                     var ChannelId = UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed][14];
 
-                    if ((!Play_PreviewId || !Main_A_equals_B(ChannelId, Play_PreviewId)) && !Play_PreviewVideoEnded) {
+                    if (Play_PreviewId && Main_A_equals_B(ChannelId, Play_PreviewId)) {
+                        Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
+                        Sidepannel_CheckIfIsLiveStartId = null;
+                    } else if (!Play_PreviewVideoEnded) {
                         Sidepannel_CheckIfIsLiveStart();
-                    } else if (Play_PreviewId && Main_IsOn_OSInterface) {
-                        Sidepannel_UpdateThumbDoc.src = IMG_404_BANNER;
                     }
 
                     Play_PreviewVideoEnded = false;
@@ -55392,6 +55409,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Sidepannel_CheckIfIsLiveSTop(PreventCleanQualities) {
+        Sidepannel_PreviewSelectionGeneration++;
         Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
         Main_clearTimeout(Sidepannel_UpdateSinceId);
 
@@ -55418,8 +55436,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Sidepannel_CheckIfIsLive() {
-        Play_CheckIfIsLiveCleanEnd();
-
         if (!Main_IsOn_OSInterface) {
             return;
         }
@@ -55427,7 +55443,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         if (!Main_isStopped && Sidepannel_ObjNotNull() && Sidepannel_isShowingUserLive()) {
             var channel = PlayHLS_Id(UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed]);
 
-            PlayHLS_GetPlayListAsync(true, channel, Sidepannel_PosFeed % 100, 0, Sidepannel_CheckIfIsLiveResult);
+            PlayHLS_GetPlayListAsync(true, channel, Sidepannel_PosFeed % 100, Sidepannel_PreviewSelectionGeneration, Sidepannel_CheckIfIsLiveResult);
         }
     }
 
@@ -55438,7 +55454,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         if (
             !Main_isStopped &&
             Sidepannel_isShowingUserLive() &&
-            x === 0 &&
+            x === Sidepannel_PreviewSelectionGeneration &&
             y === Sidepannel_PosFeed % 100 &&
             !Main_isUpdateDialogVisible() &&
             !Main_isChangeDialogVisible()
@@ -58680,6 +58696,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function UserLiveFeedobj_CreateSideFeed(id, data) {
+        var streamNumber = id + 1;
+        if (streamNumber < 10) streamNumber = '0' + streamNumber;
+
         return (
             '<div id="' +
             UserLiveFeed_side_ids[3] +
@@ -58687,7 +58706,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             '" class="side_panel_feed"><div id="' +
             UserLiveFeed_side_ids[0] +
             id +
-            '" class="side_panel_div"><div id="' +
+            '" class="side_panel_div"><span class="side_panel_feed_number">' +
+            streamNumber +
+            '</span><div id="' +
             UserLiveFeed_side_ids[2] +
             id +
             '" style="width: 100%;"><div id="' +
