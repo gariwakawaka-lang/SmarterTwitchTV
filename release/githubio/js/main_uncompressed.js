@@ -55348,7 +55348,11 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         Main_clearTimeout(Sidepannel_UpdateSinceId);
 
         if (Main_IsOn_OSInterface && !PreventCleanQualities) {
-            OSInterface_ClearSidePanelPlayer();
+            // In player mode the side-panel preview reuses PlayerObj[0], which is also
+            // the main player. Do not clear it unless a preview actually replaced it.
+            if (!Sidepannel_PlayerMode || Play_PreviewId) {
+                OSInterface_ClearSidePanelPlayer();
+            }
             Play_CheckIfIsLiveCleanEnd();
         }
         Sidepannel_HideWarningDialog();
@@ -55908,11 +55912,25 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         Sidepannel_ScroolDoc.style.transform = 'translateY(-' + value / BodyfontSize + 'em)';
     }
 
+    function Sidepannel_ClosePlayerFeed() {
+        // Capture this before Hide clears the preview bookkeeping.
+        var restorePlayback = Boolean(Play_PreviewId);
+
+        // Keep PlayerMode true while Hide tears down the preview so its cleanup knows
+        // whether PlayerObj[0] still belongs to the main stream.
+        Sidepannel_Hide();
+        Sidepannel_PlayerMode = false;
+        Main_addEventListener('keydown', Play_handleKeyDown);
+
+        // A native preview replaced the main player. Reload the saved live stream.
+        if (restorePlayback && Play_isOn && !Main_isStopped) {
+            Play_Resume();
+        }
+    }
+
     function Sidepannel_userLiveKeyRight() {
         if (Sidepannel_PlayerMode) {
-            Sidepannel_PlayerMode = false;
-            Sidepannel_Hide();
-            Main_addEventListener('keydown', Play_handleKeyDown);
+            Sidepannel_ClosePlayerFeed();
             return;
         }
         Sidepannel_HideEle(false, true);
@@ -55925,8 +55943,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     function Sidepannel_userLiveKeyEnter() {
         if (!UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos] && Sidepannel_ObjNotNull()) {
             var playerMode = Sidepannel_PlayerMode;
-            Sidepannel_PlayerMode = false;
+            // Let preview cleanup see PlayerMode before it is cleared.
             Sidepannel_Hide(!playerMode);
+            Sidepannel_PlayerMode = false;
             Main_values.Play_isHost = false;
 
             Main_OpenLiveStream(
@@ -55946,9 +55965,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             case KEY_RETURN:
             case KEY_3:
                 if (Sidepannel_PlayerMode) {
-                    Sidepannel_PlayerMode = false;
-                    Sidepannel_Hide();
-                    Main_addEventListener('keydown', Play_handleKeyDown);
+                    Sidepannel_ClosePlayerFeed();
                 } else {
                     Sidepannel_Hide();
                     Main_SwitchScreen();
