@@ -186,12 +186,14 @@ Object.assign(s, {
         classList: {remove(name) { this.removed = name; }}
     },
     Play_ChatPositions: 5,
+    Play_isFullScreen: true,
     Play_showChat: () => { chatShowCalls++; }
 });
 vm.runInContext(productionFunction('Play_RemoteOpenChat') + ';' + productionFunction('Play_handleKeyDown'), s);
 s.Play_handleKeyDown({keyCode: 39});
 check(chatShowCalls === 1, 'Right always re-applies chat visibility even if chat already appears visible');
 check(s.Play_ChatPositions === 0, 'Right moves chat to the right-hand position');
+check(s.Play_isFullScreen === false, 'Right switches to the side-by-side player layout');
 check(s.Play_chat_container.style.zIndex === '8' && s.Play_chat_container.style.pointerEvents === 'auto', 'Right restores chat stacking and interaction');
 s.Play_handleKeyDown({keyCode: 37});
 check(sidePanelStarts === 1, 'Left opens the player feed panel');
