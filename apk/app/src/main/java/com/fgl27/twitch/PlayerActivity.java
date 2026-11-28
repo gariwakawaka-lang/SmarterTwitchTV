@@ -3394,7 +3394,12 @@ public class PlayerActivity extends Activity {
         @JavascriptInterface
         public void StartSidePanelPlayer(String uri, String mainPlaylistString) {
             runOnUiThread(() -> {
-                PlayerObj[0].mediaSources = Tools.buildMediaSource(
+                // Preload the selected side-panel stream on the dedicated preview player.
+                // Keep the current main stream running until the preview is ready and reused.
+                if (PlayerObj[4].player != null) Clear_PreviewPlayer();
+
+                PreviewPlayerPlaylist = mainPlaylistString;
+                PlayerObj[4].mediaSources = Tools.buildMediaSource(
                     Uri.parse(uri),
                     mWebViewContext,
                     1,
@@ -3404,12 +3409,15 @@ public class PlayerActivity extends Activity {
                     userAgent
                 );
 
+                if (IsUsingSurfaceView) {
+                    SurfaceView previewSurface = (SurfaceView) PlayerObj[4].playerView.getVideoSurfaceView();
+                    if (previewSurface != null) previewSurface.setZOrderMediaOverlay(true);
+                }
+
                 VideoWebHolder.bringChildToFront(VideoHolder);
-                PlayerObj[0].playerView.setLayoutParams(PlayerViewSidePanel);
-
-                Set_PlayerObj(true, 1, 0, 0, 0);
-
-                SetupPlayer(0);
+                PlayerObj[4].playerView.setLayoutParams(PlayerViewSidePanel);
+                Set_PlayerObj(true, 1, 0, 0, 4);
+                SetupPlayer(4);
             });
         }
 
@@ -3475,8 +3483,7 @@ public class PlayerActivity extends Activity {
         public void ClearSidePanelPlayer() {
             runOnUiThread(() -> {
                 VideoWebHolder.bringChildToFront(mWebView);
-                ClearPlayer(0);
-                PlayerCurrentPosition = 0L;
+                Clear_PreviewPlayer();
             });
         }
 
