@@ -361,8 +361,8 @@ function Sidepannel_CheckIfIsLiveSTop(PreventCleanQualities) {
     Main_clearTimeout(Sidepannel_UpdateSinceId);
 
     if (Main_IsOn_OSInterface && !PreventCleanQualities) {
-        // In player mode the side-panel preview reuses PlayerObj[0], which is also
-        // the main player. Do not clear it unless a preview actually replaced it.
+        // The side-panel preview has its own PlayerObj[4]. Clearing it must never
+        // release the main stream in PlayerObj[0].
         if (!Sidepannel_PlayerMode || Play_PreviewId) {
             OSInterface_ClearSidePanelPlayer();
         }
