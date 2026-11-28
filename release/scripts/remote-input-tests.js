@@ -364,6 +364,8 @@ let clearedSidePanelPlayers = 0,
     restoredMainStreams = 0;
 Object.assign(s, {
     Main_clearTimeout: () => {},
+    Sidepannel_CheckIfIsLiveStartId: null,
+    Sidepannel_UpdateSinceId: null,
     Main_IsOn_OSInterface: true,
     Sidepannel_PlayerMode: true,
     Play_PreviewId: null,
