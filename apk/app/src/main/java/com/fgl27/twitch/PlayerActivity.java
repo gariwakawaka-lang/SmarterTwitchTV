@@ -3067,7 +3067,11 @@ public class PlayerActivity extends Activity {
                         Runnable handoff = PendingPreviewHandoff;
                         PendingPreviewHandoff = null;
                         PendingPreviewHandoffTimeout = null;
-                        if (handoff != null) handoff.run();
+                        if (handoff != null) {
+                            // The preview failed to render in time. Release it and fall back to a normal main-player load.
+                            Clear_PreviewPlayer();
+                            handoff.run();
+                        }
                     };
                     // Do not leave OK waiting forever if the preview stream never renders a frame.
                     MainThreadHandler.postDelayed(PendingPreviewHandoffTimeout, 12000);
