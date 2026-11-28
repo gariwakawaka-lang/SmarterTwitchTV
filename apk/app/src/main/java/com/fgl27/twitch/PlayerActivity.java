@@ -3482,7 +3482,10 @@ public class PlayerActivity extends Activity {
         @JavascriptInterface
         public void ClearSidePanelPlayer() {
             runOnUiThread(() -> {
-                VideoWebHolder.bringChildToFront(mWebView);
+                // Keep the main stream visible when only the side-panel preload is closed.
+                if (PlayerObj[0].player != null) VideoWebHolder.bringChildToFront(VideoHolder);
+                else VideoWebHolder.bringChildToFront(mWebView);
+
                 Clear_PreviewPlayer();
             });
         }
