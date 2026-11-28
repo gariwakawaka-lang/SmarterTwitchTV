@@ -26,6 +26,9 @@ jobs:
               with:
                   token: ${{ secrets.GITHUB_TOKEN }}
 
+            - name: Sync with latest master
+              run: |
+
             - uses: actions/setup-node@v4
               with:
                   node-version: 22
@@ -50,7 +53,7 @@ jobs:
                   if git diff --cached --quiet; then
                       echo "Generated web files are already up to date"
                   else
-                      git commit -m "Build web app for Web 778"
+                      git commit -m "Build web app"
                       git push
                   fi
 
