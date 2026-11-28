@@ -302,10 +302,23 @@ function Sidepannel_ThumbInfoUpdate(obj, checkResult) {
 }
 
 function Sidepannel_UpdateThumb() {
-    // In player mode keep the right side of the video visible; the large browse-scene
-    // preview card would cover the playing picture and chat when the feed is overlaid.
+    // Keep the large browse card hidden over the main video, but retain the native
+    // side-player preview while the user moves through the stream list.
     if (Sidepannel_PlayerMode) {
         Main_AddClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
+        if (
+            Sidepannel_isShowingUserLive() &&
+            !Main_isStopped &&
+            Main_IsOn_OSInterface &&
+            Settings_Obj_default('show_side_player') &&
+            Sidepannel_ObjNotNull()
+        ) {
+            var playerModeChannelId = UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed][14];
+            if ((!Play_PreviewId || !Main_A_equals_B(playerModeChannelId, Play_PreviewId)) && !Play_PreviewVideoEnded) {
+                Sidepannel_CheckIfIsLiveStart();
+            }
+            Play_PreviewVideoEnded = false;
+        }
         return;
     }
 
@@ -314,7 +327,7 @@ function Sidepannel_UpdateThumb() {
     if (Sidepannel_isShowingUserLive()) {
         Main_RemoveClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
 
-        if (!Sidepannel_PlayerMode && !Main_isStopped && Settings_Obj_default('show_side_player')) {
+        if (!Main_isStopped && Settings_Obj_default('show_side_player')) {
             if (Sidepannel_ObjNotNull()) {
                 var ChannelId = UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed][14];
 
