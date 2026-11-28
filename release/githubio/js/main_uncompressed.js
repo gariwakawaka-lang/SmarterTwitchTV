@@ -8450,8 +8450,14 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 29 2026',
-        WebTag: 791, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 792, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 792)',
+                changes: [
+                    'Diagnostics: show the actual WebTag, remote key target, player state, focus owner, routing path and any handler exception after each D-pad press'
+                ]
+            },
             {
                 title: 'November 29 2026 (Web 791)',
                 changes: [
@@ -33145,13 +33151,86 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         return true;
     }
 
+    /* On-screen D-pad diagnostics. The report is shown only after a remote arrow press. */
+    var Play_RemoteDpadDebugDoc = null;
+    var Play_RemoteDpadDebugTimer = null;
+
+    function Play_RemoteDpadDebugReport(keyCode, target, route, error) {
+        var doc = Main_body && Main_body.ownerDocument,
+            focus =
+                typeof UIFocus_Stack !== 'undefined' && UIFocus_Stack.length
+                    ? UIFocus_Stack.map(function (owner) {
+                          return owner.id + (owner.suspended ? '(suspended)' : '');
+                      }).join(' > ')
+                    : 'none',
+            side = typeof Sidepannel_isShowingUserLiveSide === 'function' && Sidepannel_isShowingUserLiveSide(),
+            preview = typeof UserLiveFeed_isPreviewShowing === 'function' && UserLiveFeed_isPreviewShowing(),
+            playerUi = typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames ? PlayerUI_State.frames.length : 0,
+            scene = typeof Main_isScene2DocVisible === 'function' ? Main_isScene2DocVisible() : 'n/a',
+            endDialog = typeof Play_isEndDialogVisible === 'function' ? Play_isEndDialogVisible() : 'n/a',
+            multiDialog = typeof Play_MultiDialogVisible === 'function' ? Play_MultiDialogVisible() : 'n/a',
+            panel = typeof Play_isPanelShowing === 'function' ? Play_isPanelShowing() : 'n/a',
+            failed = [];
+
+        if (!Play_isOn) failed.push('Play_isOn=false');
+        if (!scene) failed.push('scene2 hidden');
+        if (PlayVod_isOn) failed.push('VOD');
+        if (PlayClip_isOn) failed.push('CLIP');
+        if (endDialog) failed.push('end dialog');
+        if (multiDialog) failed.push('multi dialog');
+        if (Play_MultiEnable) failed.push('multistream');
+        if (PlayExtra_PicturePicture) failed.push('PiP');
+        if (playerUi) failed.push('player UI frames=' + playerUi);
+        if (side) failed.push('side panel already open');
+
+        if (!doc) return;
+        if (!Play_RemoteDpadDebugDoc) {
+            Play_RemoteDpadDebugDoc = doc.getElementById('remote-dpad-debug');
+            if (!Play_RemoteDpadDebugDoc) {
+                Play_RemoteDpadDebugDoc = doc.createElement('div');
+                Play_RemoteDpadDebugDoc.id = 'remote-dpad-debug';
+                Play_RemoteDpadDebugDoc.style.cssText =
+                    'position:fixed;left:2%;top:2%;z-index:2147483647;max-width:92%;padding:1.1em 1.4em;' +
+                    'border:2px solid #bca0ff;border-radius:.35em;background:rgba(8,7,12,.96);color:#fff;' +
+                    'font:18px/1.35 monospace;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none;' +
+                    'box-shadow:0 .25em 1em rgba(0,0,0,.8)';
+                (doc.body || Main_body).appendChild(Play_RemoteDpadDebugDoc);
+            }
+        }
+
+        var report = [
+            'REMOTE DEBUG  WebTag=' + (typeof version !== 'undefined' ? version.WebTag : 'unknown'),
+            'key=' + keyCode + ' target=' + ((target && (target.id || target.tagName)) || 'unknown') + ' route=' + route,
+            'player=' + Play_isOn + ' scene2=' + scene + ' fullscreen=' + Play_isFullScreen,
+            'VOD=' + PlayVod_isOn + ' clip=' + PlayClip_isOn + ' preview=' + preview,
+            'side=' + side + ' panel=' + panel + ' chat=' + (typeof Play_isChatShown === 'function' ? Play_isChatShown() : 'n/a'),
+            'end=' + endDialog + ' multiDialog=' + multiDialog + ' multi=' + Play_MultiEnable + ' PiP=' + PlayExtra_PicturePicture,
+            'playerUI.frames=' + playerUi + ' focus=' + focus,
+            'priority blockers=' + (failed.length ? failed.join(', ') : 'none'),
+            error ? 'ERROR: ' + error : 'handler returned'
+        ].join('\n');
+
+        Play_RemoteDpadDebugDoc.textContent = report;
+        Play_RemoteDpadDebugDoc.style.display = 'block';
+        Main_clearTimeout(Play_RemoteDpadDebugTimer);
+        Play_RemoteDpadDebugTimer = Main_setTimeout(
+            function () {
+                if (Play_RemoteDpadDebugDoc) Play_RemoteDpadDebugDoc.style.display = 'none';
+            },
+            12000,
+            Play_RemoteDpadDebugTimer
+        );
+    }
+
     /* Capture live-player D-pad input before focused chat elements can consume it. */
     var Play_RemoteDpadCaptureInstalled = false;
 
     function Play_RemoteDpadCapture(e) {
         var keyCode = e.keyCode,
             sidePanelShowing = typeof Sidepannel_isShowingUserLiveSide === 'function' && Sidepannel_isShowingUserLiveSide(),
-            isArrow = false;
+            isArrow = false,
+            route = 'ignored',
+            error = null;
 
         // Android TV may report native keycodes while browsers report DOM keycodes.
         if (keyCode === 21) keyCode = KEY_LEFT;
@@ -33162,41 +33241,51 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         isArrow = keyCode === KEY_LEFT || keyCode === KEY_RIGHT || keyCode === KEY_UP || keyCode === KEY_DOWN;
 
-        // The visible player controls, not a possibly stale global focus owner,
-        // decide whether the player overlay gets the arrows. Hidden navigation must
-        // never block the video after a scene transition.
         if (isArrow && typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames && PlayerUI_State.frames.length && !PlayerUI_State.suspended) {
-            // This capture listener runs before DOM-target handlers; dispatch to the
-            // visible player controls here so focused thumbnails cannot swallow keys.
-            if (typeof PlayerUI_Handle === 'function') PlayerUI_Handle({keyCode: keyCode}, false);
-            if (e.preventDefault) e.preventDefault();
-            if (e.stopPropagation) e.stopPropagation();
-            if (e.stopImmediatePropagation) e.stopImmediatePropagation();
-            return;
-        }
-
-        // The side panel owns navigation while it is visible. Dispatch exactly once
-        // here because this capture listener runs before the panel's normal listener.
-        if (sidePanelShowing && (isArrow || keyCode === KEY_ENTER)) {
-            if (typeof Sidepannel_handleKeyDown === 'function') {
-                Sidepannel_handleKeyDown({keyCode: keyCode});
+            route = 'player-ui';
+            try {
+                if (typeof PlayerUI_Handle === 'function') PlayerUI_Handle({keyCode: keyCode}, false);
+                else error = 'PlayerUI_Handle is missing';
+            } catch (playerUiError) {
+                error = String((playerUiError && playerUiError.stack) || playerUiError);
             }
             if (e.preventDefault) e.preventDefault();
             if (e.stopPropagation) e.stopPropagation();
             if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+            Play_RemoteDpadDebugReport(keyCode, e.target, route, error);
             return;
         }
 
-        // Keep one source of truth for player navigation. Play_handleKeyDown already
-        // knows about chat, previews, VOD, dialogs, PiP and stream switching. Calling
-        // it here lets focused feed thumbnails reach the same logic without running
-        // a second, competing implementation of the actions.
-        if (isArrow && Play_isOn && Main_isScene2DocVisible()) {
-            Play_handleKeyDown({keyCode: keyCode});
+        if (sidePanelShowing && (isArrow || keyCode === KEY_ENTER)) {
+            route = 'side-panel';
+            try {
+                if (typeof Sidepannel_handleKeyDown === 'function') Sidepannel_handleKeyDown({keyCode: keyCode});
+                else error = 'Sidepannel_handleKeyDown is missing';
+            } catch (sidePanelError) {
+                error = String((sidePanelError && sidePanelError.stack) || sidePanelError);
+            }
             if (e.preventDefault) e.preventDefault();
             if (e.stopPropagation) e.stopPropagation();
             if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+            if (isArrow) Play_RemoteDpadDebugReport(keyCode, e.target, route, error);
+            return;
         }
+
+        if (isArrow && Play_isOn && Main_isScene2DocVisible()) {
+            route = 'Play_handleKeyDown';
+            try {
+                Play_handleKeyDown({keyCode: keyCode});
+            } catch (playError) {
+                error = String((playError && playError.stack) || playError);
+            }
+            if (e.preventDefault) e.preventDefault();
+            if (e.stopPropagation) e.stopPropagation();
+            if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+            Play_RemoteDpadDebugReport(keyCode, e.target, route, error);
+            return;
+        }
+
+        if (isArrow) Play_RemoteDpadDebugReport(keyCode, e.target, route, error || 'not routed: player is inactive or scene2 is hidden');
     }
     function Play_handleKeyDown(e) {
         // In the normal live player, remote arrows take priority over the transient channel-info overlay.
