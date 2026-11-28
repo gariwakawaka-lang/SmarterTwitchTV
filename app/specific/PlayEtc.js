@@ -1822,8 +1822,7 @@ function Play_RemoteDpadCapture(e) {
         if (e.stopImmediatePropagation) e.stopImmediatePropagation();
     }
 }
-/* RIGHT toggles the existing side chat with a short slide animation.
- * It deliberately does not rebuild or resize the native video layout. */
+/* DOWN toggles the existing chat overlay with a short slide animation. */
 function Play_RemoteOpenChat() {
     if (!Play_chat_container) return false;
 
@@ -1858,6 +1857,18 @@ function Play_RemoteOpenChat() {
     Play_chat_container.classList.remove('remote_chat_closed');
     return true;
 }
+/* RIGHT toggles the app's native side-by-side chat layout and restores it on the next press. */
+function Play_RemoteToggleSeparateChat() {
+    if (!Play_chat_container || typeof Play_SetFullScreen !== 'function') return false;
+
+    clearTimeout(Play_chat_container._remoteChatHideTimeout);
+    Play_chat_container.classList.remove('remote_chat_slide');
+    Play_chat_container.classList.remove('remote_chat_closed');
+
+    Play_isFullScreen = !Play_isFullScreen;
+    Play_SetFullScreen(Play_isFullScreen);
+    return true;
+}
 function Play_handleKeyDown(e) {
     // In the normal live player, remote arrows take priority over the transient channel-info overlay.
     if (
@@ -1878,17 +1889,15 @@ function Play_handleKeyDown(e) {
             return;
         }
         if (e.keyCode === KEY_RIGHT) {
-            // Do not trust Play_isChatShown() here: it only checks the "hide" class,
-            // which can remain stale while the chat position or stacking is wrong.
+            Play_RemoteToggleSeparateChat();
+            return;
+        }
+        if (e.keyCode === KEY_DOWN) {
             Play_RemoteOpenChat();
             return;
         }
         if (e.keyCode === KEY_UP) {
             Play_RemoteSwitchLiveStream(1);
-            return;
-        }
-        if (e.keyCode === KEY_DOWN) {
-            Play_RemoteSwitchLiveStream(-1);
             return;
         }
     }
