@@ -1719,7 +1719,7 @@ function Play_RemoteSwitchLiveStream(direction) {
     UserLiveFeed_FeedPosY[pos] = index;
     Main_values.UserLiveFeed_LastPositionId[pos] = data[index][14];
     Main_values.UserLiveFeed_LastPosition[pos] = index;
-    Play_OpenLiveFeed();
+    Play_OpenLiveFeed(true);
     return true;
 }
 
