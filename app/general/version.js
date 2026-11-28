@@ -24,8 +24,15 @@ var version = {
     publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
     WebVersion: 'November 29 2026',
-    WebTag: 798, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 799, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 29 2026 (Web 799)',
+            changes: [
+                'Player: restore the selected stream title, game and viewer details beneath the native feed preview',
+                'Player: pressing Right no longer rebuilds an already visible side-by-side chat layout or resizes the native video surface'
+            ]
+        },
         {
             title: 'November 29 2026 (Web 798)',
             changes: [
