@@ -2,6 +2,11 @@ name: Build Android TV APK
 
 on:
     workflow_dispatch:
+    push:
+        branches: [master]
+        paths:
+            - 'apk/app/src/main/java/com/fgl27/twitch/Constants.java'
+            - '.github/workflows/android-tv.yml'
 
 permissions:
     contents: read
