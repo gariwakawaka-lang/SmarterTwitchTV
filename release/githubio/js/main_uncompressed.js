@@ -33048,7 +33048,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             !Play_isFullScreen ||
             PlayVod_isOn ||
             PlayClip_isOn ||
-            Play_isPanelShowing() ||
             (typeof Sidepannel_isShowingUserLiveSide === 'function' && Sidepannel_isShowingUserLiveSide()) ||
             UserLiveFeed_isPreviewShowing() ||
             Play_isEndDialogVisible() ||
@@ -33080,32 +33079,21 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Play_handleKeyDown(e) {
-        if (e.keyCode === KEY_DOWN && Play_isPanelShowing() && !PlayVod_PanelY && !UserLiveFeed_isPreviewShowing()) {
-            PlayerUI_Show(1);
-            return;
-        }
-        //console.log('Play_handleKeyDown', e.keyCode);
-
-        if (!Play_isOn || !Main_isScene2DocVisible()) {
-            return;
-        }
-
-        Play_screeOn();
-
-        // In the normal live player: Left = channel rail, Right = chat,
-        // Up/Down = next/previous live channel. Other modes keep their own controls.
+        // In the normal live player, remote arrows take priority over the transient channel-info overlay.
         if (
             Play_isOn &&
+            Main_isScene2DocVisible() &&
             typeof Play_isFullScreen !== 'undefined' &&
             !PlayVod_isOn &&
             !PlayClip_isOn &&
             Play_isFullScreen &&
-            !Play_isPanelShowing() &&
             !UserLiveFeed_isPreviewShowing() &&
             !Play_isEndDialogVisible() &&
             !Play_MultiDialogVisible() &&
             !Play_MultiEnable &&
-            !PlayExtra_PicturePicture
+            !PlayExtra_PicturePicture &&
+            !(typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames && PlayerUI_State.frames.length) &&
+            !(typeof Sidepannel_isShowingUserLiveSide === 'function' && Sidepannel_isShowingUserLiveSide())
         ) {
             if (e.keyCode === KEY_LEFT) {
                 if (typeof Sidepannel_Start === 'function') Sidepannel_Start(Play_handleKeyDown, true);
@@ -33118,6 +33106,18 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             if (e.keyCode === KEY_UP && Play_RemoteSwitchLiveStream(1)) return;
             if (e.keyCode === KEY_DOWN && Play_RemoteSwitchLiveStream(-1)) return;
         }
+
+        if (e.keyCode === KEY_DOWN && Play_isPanelShowing() && !PlayVod_PanelY && !UserLiveFeed_isPreviewShowing()) {
+            PlayerUI_Show(1);
+            return;
+        }
+        //console.log('Play_handleKeyDown', e.keyCode);
+
+        if (!Play_isOn || !Main_isScene2DocVisible()) {
+            return;
+        }
+
+        Play_screeOn();
 
         switch (e.keyCode) {
             case KEY_LEFT:
