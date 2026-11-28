@@ -104,4 +104,91 @@ s.UIFocus_Clear();
 /* Preference fallback: an unset remote_controls value must behave as Legacy, verified by
  * the same suppression rules the Direct policy relies on. */
 check(s.UIFocus_Stack.length === 0, 'stack clean between policies');
+
+/* Player D-pad routing: a stale navigation owner must not block the active video, while
+ * the visible player controls and the followed side panel retain first priority. */
+const UglifyJS = require('uglify-js');
+const playAst = UglifyJS.parse(fs.readFileSync('app/specific/PlayEtc.js', 'utf8'));
+function productionFunction(name) {
+    const node = playAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === name);
+    assert.ok(node, name + ' exists in production source');
+    return node.print_to_string();
+}
+vm.runInContext(productionFunction('Play_RemoteDpadCapture') + '\\n' + productionFunction('Play_RemoteSwitchLiveStream'), s);
+Object.assign(s, {
+    KEY_LEFT: 37, KEY_RIGHT: 39, KEY_UP: 38, KEY_DOWN: 40, KEY_ENTER: 13,
+    PlayerUI_State: {frames: [], suspended: false},
+    Play_isOn: true,
+    Main_isScene2DocVisible: () => 1,
+    Sidepannel_isShowingUserLiveSide: () => false
+});
+const playerKeys = [],
+    panelKeys = [],
+    playerUiKeys = [];
+s.Play_handleKeyDown = e => playerKeys.push(e.keyCode);
+s.Sidepannel_handleKeyDown = e => panelKeys.push(e.keyCode);
+s.PlayerUI_Handle = (e, up) => (playerUiKeys.push([e.keyCode, up]), true);
+function remoteEvent(key) {
+    return {
+        keyCode: key, prevented: false, stopped: false, immediateStopped: false,
+        preventDefault() { this.prevented = true; },
+        stopPropagation() { this.stopped = true; },
+        stopImmediatePropagation() { this.immediateStopped = true; }
+    };
+}
+s.UIFocus_Stack.push({id: 'navigation', suspended: false, handle: () => true});
+let remote = remoteEvent(37);
+s.Play_RemoteDpadCapture(remote);
+check(playerKeys.pop() === 37, 'stale navigation focus cannot block live-player Left');
+check(remote.prevented && remote.stopped && remote.immediateStopped, 'captured player D-pad event is consumed exactly once');
+s.PlayerUI_State.frames = [{group: 'bar', index: 0}];
+remote = remoteEvent(39);
+s.Play_RemoteDpadCapture(remote);
+check(playerUiKeys.pop()[0] === 39 && playerKeys.length === 0, 'visible player controls own arrows before playback routing');
+s.PlayerUI_State.frames = [];
+s.Sidepannel_isShowingUserLiveSide = () => true;
+remote = remoteEvent(40);
+s.Play_RemoteDpadCapture(remote);
+check(panelKeys.pop() === 40 && playerKeys.length === 0, 'visible side panel owns Up and Down');
+s.Sidepannel_isShowingUserLiveSide = () => false;
+remote = remoteEvent(21);
+s.Play_RemoteDpadCapture(remote);
+check(playerKeys.pop() === 37, 'Android native keycode 21 is normalized to Left');
+s.UIFocus_Clear();
+
+/* Live channel switching searches the feed that actually contains the playing channel,
+ * rather than assuming every signed-in viewer is watching from Following. */
+Object.assign(s, {
+    UserLiveFeedobj_AGamesPos: 0, UserLiveFeedobj_GamesPos: 1, UserLiveFeedobj_FeaturedPos: 2,
+    UserLiveFeedobj_CurrentGamePos: 3, UserLiveFeedobj_LivePos: 4, UserLiveFeedobj_UserLivePos: 5,
+    UserLiveFeed_FeedPosX: 5, UserLiveFeed_FeedPosY: [],
+    UserLiveFeed_DataObj: [], AddUser_UserIsSet: () => true,
+    Play_data: {data: []},
+    Main_values: {UserLiveFeed_LastPositionId: [], UserLiveFeed_LastPosition: []}
+});
+const openedFeeds = [];
+s.Play_OpenLiveFeed = skip => openedFeeds.push({pos: s.UserLiveFeed_FeedPosX, index: s.UserLiveFeed_FeedPosY[s.UserLiveFeed_FeedPosX], skip});
+function streamRows(ids) {
+    return ids.map(id => { const row = []; row[14] = id; return row; });
+}
+s.UserLiveFeed_DataObj[5] = streamRows(['follow-a', 'follow-b']);
+s.UserLiveFeed_DataObj[4] = streamRows(['global-a', 'global-b', 'global-c']);
+s.Play_data.data[14] = 'global-b';
+check(s.Play_RemoteSwitchLiveStream(1), 'switch finds a stream in the global Live feed while signed in');
+check(openedFeeds.pop().pos === 4 && s.UserLiveFeed_FeedPosY[4] === 2, 'global Live feed advances to its next stream');
+s.Play_data.data[14] = 'follow-a';
+check(s.Play_RemoteSwitchLiveStream(-1), 'switch prefers the active Following feed when it contains the stream');
+check(openedFeeds.pop().pos === 5 && s.UserLiveFeed_FeedPosY[5] === 1, 'Following feed wraps from first to last');
+s.UserLiveFeed_DataObj[5] = [];
+s.UserLiveFeed_DataObj[4] = [];
+s.UserLiveFeed_DataObj[2] = streamRows(['feature-a', 'feature-b', 'feature-c']);
+s.Play_data.data[14] = 'feature-b';
+check(s.Play_RemoteSwitchLiveStream(1), 'switch searches featured/game live feeds as a fallback');
+check(openedFeeds.pop().pos === 2 && s.UserLiveFeed_FeedPosY[2] === 2, 'featured feed advances the selected channel');
+s.Play_data.data[14] = 'not-in-any-feed';
+check(!s.Play_RemoteSwitchLiveStream(1) && openedFeeds.length === 0, 'unknown channel does not restart the player');
+s.UserLiveFeed_DataObj[2] = streamRows(['only-channel']);
+s.Play_data.data[14] = 'only-channel';
+check(!s.Play_RemoteSwitchLiveStream(1) && openedFeeds.length === 0, 'single-item feed does not restart the player');
+
 console.log(checks + ' remote input checks passed');
