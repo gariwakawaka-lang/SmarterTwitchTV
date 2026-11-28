@@ -156,6 +156,32 @@ s.Play_RemoteDpadCapture(remote);
 check(playerKeys.pop() === 37, 'Android native keycode 21 is normalized to Left');
 s.UIFocus_Clear();
 
+/* Remote RIGHT must preserve a chat column that is already visible. */
+const chatNode = UglifyJS.parse(fs.readFileSync('app/specific/PlayEtc.js', 'utf8'));
+const remoteOpenChatNode = chatNode.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Play_RemoteOpenChat');
+assert.ok(remoteOpenChatNode, 'Play_RemoteOpenChat exists');
+vm.runInContext(remoteOpenChatNode.print_to_string(), s);
+let nativeLayoutChanges = 0,
+    remoteChatShows = 0;
+const chatContainer = {
+    hidden: false,
+    classList: {
+        contains(name) { return name === 'hide' ? chatContainer.hidden : false; },
+        remove(name) { if (name === 'hide') chatContainer.hidden = false; }
+    }
+};
+Object.assign(s, {
+    Play_chat_container: chatContainer,
+    Play_showChat: () => { remoteChatShows++; chatContainer.hidden = false; },
+    Play_SetFullScreen: () => { nativeLayoutChanges++; },
+    Play_SetChatSideBySide: () => { nativeLayoutChanges++; }
+});
+s.Play_RemoteOpenChat();
+check(remoteChatShows === 0 && nativeLayoutChanges === 0, 'RIGHT leaves an already visible side chat and native video layout untouched');
+chatContainer.hidden = true;
+s.Play_RemoteOpenChat();
+check(remoteChatShows === 1 && nativeLayoutChanges === 0, 'RIGHT reveals a hidden chat without rebuilding the video layout');
+
 /* Exercise the actual player action path, not only document-level key delivery. */
 let chatShowCalls = 0,
     sidePanelStarts = 0,
@@ -339,12 +365,13 @@ Object.assign(s, {
     Play_PreviewVideoEnded: false,
     Main_A_equals_B: (a, b) => a === b,
     Sidepannel_CheckIfIsLiveStart: () => { s.previewStarted = true; },
-    Main_AddClassWithEle: (element, className) => { if (element === s.Sidepannel_ThumbDoc && className === 'opacity_zero') thumbHidden = true; },
+    Main_AddClassWithEle: () => {},
+    Main_RemoveClassWithEle: (element, className) => { if (element === s.Sidepannel_ThumbDoc && className === 'opacity_zero') thumbHidden = true; },
     Sidepannel_UpdateThumbDiv: () => { thumbDetailsUpdated = true; }
 });
 vm.runInContext(updateThumbNode.print_to_string(), s);
 s.Sidepannel_UpdateThumb();
-check(thumbHidden && !thumbDetailsUpdated, 'player mode hides the large preview card and leaves video/chat unobstructed');
+check(thumbHidden && thumbDetailsUpdated, 'player mode keeps stream description visible below the native preview');
 check(s.previewStarted, 'player mode starts native stream preview while browsing the feed');
 
 
