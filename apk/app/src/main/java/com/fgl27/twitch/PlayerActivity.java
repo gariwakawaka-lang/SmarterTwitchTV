@@ -802,6 +802,8 @@ public class PlayerActivity extends Activity {
         SmallPlayerCurrentPosition = 0L;
 
         PlayerObj[4].ResumePosition = 0L;
+        PlayerObj[4].playerView.setAlpha(1f);
+        PlayerObj[4].playerView.animate().cancel();
         CheckKeepScreenOn();
     }
 
@@ -3415,6 +3417,8 @@ public class PlayerActivity extends Activity {
                 }
 
                 VideoWebHolder.bringChildToFront(VideoHolder);
+                PlayerObj[4].playerView.animate().cancel();
+                PlayerObj[4].playerView.setAlpha(0f);
                 PlayerObj[4].playerView.setLayoutParams(PlayerViewSidePanel);
                 Set_PlayerObj(true, 1, 0, 0, 4);
                 SetupPlayer(4);
@@ -4030,6 +4034,13 @@ public class PlayerActivity extends Activity {
         @Override
         public void onIsPlayingChanged(boolean isPlaying) {
             PlayerObj[position].IsPlaying = isPlaying;
+        }
+
+        @Override
+        public void onRenderedFirstFrame() {
+            if (position == 4 && PlayerObj[position].playerView != null) {
+                PlayerObj[position].playerView.animate().alpha(1f).setDuration(180).start();
+            }
         }
 
         @Override
