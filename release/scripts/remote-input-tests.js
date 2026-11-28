@@ -327,11 +327,24 @@ let thumbHidden = false,
 Object.assign(s, {
     Sidepannel_PlayerMode: true,
     Sidepannel_ThumbDoc: {},
+    Sidepannel_isShowingUserLive: () => true,
+    Main_isStopped: false,
+    Main_IsOn_OSInterface: true,
+    Settings_Obj_default: () => true,
+    Sidepannel_ObjNotNull: () => true,
+    UserLiveFeedobj_UserLivePos: 0,
+    Sidepannel_PosFeed: 0,
+    UserLiveFeed_DataObj: [[(function () { const row = []; row[14] = 'preview-channel'; return row; })()]],
+    Play_PreviewId: null,
+    Play_PreviewVideoEnded: false,
+    Main_A_equals_B: (a, b) => a === b,
+    Sidepannel_CheckIfIsLiveStart: () => { s.previewStarted = true; },
     Main_AddClassWithEle: (element, className) => { if (element === s.Sidepannel_ThumbDoc && className === 'opacity_zero') thumbHidden = true; },
     Sidepannel_UpdateThumbDiv: () => { thumbDetailsUpdated = true; }
 });
 vm.runInContext(updateThumbNode.print_to_string(), s);
 s.Sidepannel_UpdateThumb();
 check(thumbHidden && !thumbDetailsUpdated, 'player mode hides the large preview card and leaves video/chat unobstructed');
+check(s.previewStarted, 'player mode starts native stream preview while browsing the feed');
 
 console.log(checks + ' remote input checks passed');
