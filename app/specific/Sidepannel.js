@@ -51,6 +51,8 @@ var Sidepannel_ChangeFocusAnimationFast = false;
 var Sidepannel_Positions = {};
 
 var Sidepannel_AnimationTimeout = 200; //Same value as side_panel_holder_ani
+// Invalidates delayed preview work whenever the selected feed card changes.
+var Sidepannel_PreviewSelectionGeneration = 0;
 
 /* The browsing scene is hidden while video plays. Reparent its existing feed overlay
  * into scene2 for player mode, then put it back exactly where it came from on close. */
@@ -302,6 +304,7 @@ function Sidepannel_ThumbInfoUpdate(obj, checkResult) {
 }
 
 function Sidepannel_UpdateThumb() {
+    Sidepannel_PreviewSelectionGeneration++;
     // Keep the large browse card hidden over the main video, but retain the native
     // side-player preview while the user moves through the stream list.
     if (Sidepannel_PlayerMode) {
@@ -318,7 +321,11 @@ function Sidepannel_UpdateThumb() {
             Sidepannel_ObjNotNull()
         ) {
             var playerModeChannelId = UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed][14];
-            if ((!Play_PreviewId || !Main_A_equals_B(playerModeChannelId, Play_PreviewId)) && !Play_PreviewVideoEnded) {
+            if (Play_PreviewId && Main_A_equals_B(playerModeChannelId, Play_PreviewId)) {
+                // Returning to the preview that is already playing cancels a stale pending switch.
+                Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
+                Sidepannel_CheckIfIsLiveStartId = null;
+            } else if (!Play_PreviewVideoEnded) {
                 Sidepannel_CheckIfIsLiveStart();
             }
             Play_PreviewVideoEnded = false;
@@ -335,10 +342,11 @@ function Sidepannel_UpdateThumb() {
             if (Sidepannel_ObjNotNull()) {
                 var ChannelId = UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed][14];
 
-                if ((!Play_PreviewId || !Main_A_equals_B(ChannelId, Play_PreviewId)) && !Play_PreviewVideoEnded) {
+                if (Play_PreviewId && Main_A_equals_B(ChannelId, Play_PreviewId)) {
+                    Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
+                    Sidepannel_CheckIfIsLiveStartId = null;
+                } else if (!Play_PreviewVideoEnded) {
                     Sidepannel_CheckIfIsLiveStart();
-                } else if (Play_PreviewId && Main_IsOn_OSInterface) {
-                    Sidepannel_UpdateThumbDoc.src = IMG_404_BANNER;
                 }
 
                 Play_PreviewVideoEnded = false;
@@ -348,6 +356,7 @@ function Sidepannel_UpdateThumb() {
 }
 
 function Sidepannel_CheckIfIsLiveSTop(PreventCleanQualities) {
+    Sidepannel_PreviewSelectionGeneration++;
     Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
     Main_clearTimeout(Sidepannel_UpdateSinceId);
 
@@ -374,8 +383,6 @@ function Sidepannel_CheckIfIsLiveStart() {
 }
 
 function Sidepannel_CheckIfIsLive() {
-    Play_CheckIfIsLiveCleanEnd();
-
     if (!Main_IsOn_OSInterface) {
         return;
     }
@@ -383,7 +390,13 @@ function Sidepannel_CheckIfIsLive() {
     if (!Main_isStopped && Sidepannel_ObjNotNull() && Sidepannel_isShowingUserLive()) {
         var channel = PlayHLS_Id(UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed]);
 
-        PlayHLS_GetPlayListAsync(true, channel, Sidepannel_PosFeed % 100, 0, Sidepannel_CheckIfIsLiveResult);
+        PlayHLS_GetPlayListAsync(
+            true,
+            channel,
+            Sidepannel_PosFeed % 100,
+            Sidepannel_PreviewSelectionGeneration,
+            Sidepannel_CheckIfIsLiveResult
+        );
     }
 }
 
@@ -394,7 +407,7 @@ function Sidepannel_CheckIfIsLiveResult(StreamData, x, y) {
     if (
         !Main_isStopped &&
         Sidepannel_isShowingUserLive() &&
-        x === 0 &&
+        x === Sidepannel_PreviewSelectionGeneration &&
         y === Sidepannel_PosFeed % 100 &&
         !Main_isUpdateDialogVisible() &&
         !Main_isChangeDialogVisible()
