@@ -8450,8 +8450,14 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 28 2026',
-        WebTag: 784, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 785, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 785)',
+                changes: [
+                    'Fix: route captured D-pad keys through the existing player key handler instead of duplicating stream, chat and side-panel actions'
+                ]
+            },
             {
                 title: 'November 28 2026 (Web 784)',
                 changes: ['Fix: keep live-player D-pad navigation active while the live-feed preview is visible; remove temporary D-pad diagnostics']
@@ -33054,57 +33060,40 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     function Play_RemoteDpadCapture(e) {
         var keyCode = e.keyCode,
             sidePanelShowing = typeof Sidepannel_isShowingUserLiveSide === 'function' && Sidepannel_isShowingUserLiveSide(),
-            framesOpen = typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames && PlayerUI_State.frames.length;
+            isArrow = false;
 
+        // Android TV may report native keycodes while browsers report DOM keycodes.
         if (keyCode === 21) keyCode = KEY_LEFT;
         else if (keyCode === 22) keyCode = KEY_RIGHT;
         else if (keyCode === 19) keyCode = KEY_UP;
         else if (keyCode === 20) keyCode = KEY_DOWN;
-        else if (keyCode === 23 && sidePanelShowing) keyCode = KEY_ENTER;
+        else if (keyCode === 23) keyCode = KEY_ENTER;
 
-        // The live-feed preview is not a blocking mode: D-pad navigation must
-        // remain available while its thumbnails are visible.
-        if (
-            !Play_isOn ||
-            !Main_isScene2DocVisible() ||
-            PlayVod_isOn ||
-            PlayClip_isOn ||
-            Play_isEndDialogVisible() ||
-            Play_MultiDialogVisible() ||
-            Play_MultiEnable ||
-            PlayExtra_PicturePicture ||
-            framesOpen
-        )
-            return;
+        isArrow = keyCode === KEY_LEFT || keyCode === KEY_RIGHT || keyCode === KEY_UP || keyCode === KEY_DOWN;
 
-        if (sidePanelShowing) {
-            if (typeof Sidepannel_handleKeyDown === 'function') Sidepannel_handleKeyDown({keyCode: keyCode});
+        // The side panel owns navigation while it is visible. Dispatch exactly once
+        // here because this capture listener runs before the panel's normal listener.
+        if (sidePanelShowing && (isArrow || keyCode === KEY_ENTER)) {
+            if (typeof Sidepannel_handleKeyDown === 'function') {
+                Sidepannel_handleKeyDown({keyCode: keyCode});
+            }
             if (e.preventDefault) e.preventDefault();
             if (e.stopPropagation) e.stopPropagation();
             if (e.stopImmediatePropagation) e.stopImmediatePropagation();
             return;
         }
 
-        var handled = false;
-        if (keyCode === KEY_LEFT) {
-            if (typeof Sidepannel_Start === 'function') Sidepannel_Start(Play_handleKeyDown, true);
-            handled = true;
-        } else if (keyCode === KEY_RIGHT) {
-            if (!Play_isChatShown()) Play_showChat();
-            handled = true;
-        } else if (keyCode === KEY_UP) {
-            handled = Play_RemoteSwitchLiveStream(1);
-        } else if (keyCode === KEY_DOWN) {
-            handled = Play_RemoteSwitchLiveStream(-1);
-        }
-
-        if (handled) {
+        // Keep one source of truth for player navigation. Play_handleKeyDown already
+        // knows about chat, previews, VOD, dialogs, PiP and stream switching. Calling
+        // it here lets focused feed thumbnails reach the same logic without running
+        // a second, competing implementation of the actions.
+        if (isArrow && Play_isOn && Main_isScene2DocVisible()) {
+            Play_handleKeyDown({keyCode: keyCode});
             if (e.preventDefault) e.preventDefault();
             if (e.stopPropagation) e.stopPropagation();
             if (e.stopImmediatePropagation) e.stopImmediatePropagation();
         }
     }
-
     function Play_handleKeyDown(e) {
         // In the normal live player, remote arrows take priority over the transient channel-info overlay.
         if (
