@@ -24,8 +24,15 @@ var version = {
     publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
     WebVersion: 'November 29 2026',
-    WebTag: 792, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 793, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 29 2026 (Web 793)',
+            changes: [
+                'Player: pressing Right on the live player now forcibly re-applies the visible chat layout on the right, instead of trusting a stale hidden/visible class; chat position and stacking are restored even when the class already says it is visible',
+                'Tests: cover the actual Left, Right, Up and Down player actions in addition to low-level remote key routing'
+            ]
+        },
         {
             title: 'November 29 2026 (Web 792)',
             changes: [
