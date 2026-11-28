@@ -1826,8 +1826,13 @@ function Play_RemoteDpadCapture(e) {
 function Play_RemoteOpenChat() {
     if (!Play_chat_container) return false;
 
-    // Position 0 is the right-hand chat column for both compact and full-height layouts.
+    // A separate chat column requires the non-fullscreen side-by-side player layout.
+    if (Play_isFullScreen) {
+        Play_isFullScreen = false;
+        if (typeof Play_SetFullScreen === 'function') Play_SetFullScreen(false);
+    }
     Play_ChatPositions = 0;
+    if (typeof Play_SetChatSideBySide === 'function') Play_SetChatSideBySide();
 
     if (typeof Play_showChat === 'function') {
         Play_showChat();
@@ -1868,8 +1873,14 @@ function Play_handleKeyDown(e) {
             Play_RemoteOpenChat();
             return;
         }
-        if (e.keyCode === KEY_UP && Play_RemoteSwitchLiveStream(1)) return;
-        if (e.keyCode === KEY_DOWN && Play_RemoteSwitchLiveStream(-1)) return;
+        if (e.keyCode === KEY_UP) {
+            Play_RemoteSwitchLiveStream(1);
+            return;
+        }
+        if (e.keyCode === KEY_DOWN) {
+            Play_RemoteSwitchLiveStream(-1);
+            return;
+        }
     }
 
     if (e.keyCode === KEY_DOWN && Play_isPanelShowing() && !PlayVod_PanelY && !UserLiveFeed_isPreviewShowing()) {
