@@ -41027,7 +41027,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function PlayerUI_Channels() {
-        var mode = PlayerUI_State.mode;
+        var mode = PlayerUI_State.mode || PlayerUI_Mode();
         PlayerUI_Close(true);
         if (!mode) return;
         UserLiveFeed_FeedPosX = AddUser_UserIsSet() ? UserLiveFeedobj_UserLivePos : UserLiveFeedobj_LivePos;
