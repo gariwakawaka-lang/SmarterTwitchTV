@@ -437,6 +437,7 @@ Object.assign(s, {
     Sidepannel_UpdateSinceId: null,
     Main_IsOn_OSInterface: true,
     Sidepannel_PlayerMode: true,
+    Sidepannel_PreviewSelectionGeneration: 0,
     Play_PreviewId: null,
     OSInterface_ClearSidePanelPlayer: () => { clearedSidePanelPlayers++; },
     Play_CheckIfIsLiveCleanEnd: () => { s.Play_PreviewId = null; },
@@ -514,11 +515,13 @@ Object.assign(previewSandbox, {
     Play_PreviewId: 'old-playing-channel',
     Play_CheckIfIsLiveCleanEnd: () => { throw new Error('preview must not be cleared before the new playlist is ready'); }
 });
-vm.runInContext(previewFunction('Sidepannel_CheckIfIsLive'), previewSandbox);
+vm.runInContext(
+    previewFunction('Sidepannel_CheckIfIsLive') + ';' + previewFunction('Sidepannel_CheckIfIsLiveResult'),
+    previewSandbox
+);
 previewSandbox.Sidepannel_CheckIfIsLive();
 check(previewSandbox.Play_PreviewId === 'old-playing-channel', 'current preview remains active while the next playlist is loading');
 check(previewRequest && previewRequest[3] === 42, 'playlist request carries the current preview-selection generation');
-vm.runInContext(previewFunction('Sidepannel_CheckIfIsLiveResult'), previewSandbox);
 previewSandbox.Sidepannel_CheckIfIsLiveResult('not-json', 41, 0);
 check(true, 'late preview response from an old selection is ignored before parsing');
 
