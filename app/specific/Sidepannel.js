@@ -305,7 +305,11 @@ function Sidepannel_UpdateThumb() {
     // Keep the large browse card hidden over the main video, but retain the native
     // side-player preview while the user moves through the stream list.
     if (Sidepannel_PlayerMode) {
-        Main_AddClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
+        // Keep the stream information card visible below the native preview.
+        // The native player covers the thumbnail area; title/game/viewer details
+        // remain visible in the text area underneath it.
+        Main_RemoveClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
+        Sidepannel_UpdateThumbDiv();
         if (
             Sidepannel_isShowingUserLive() &&
             !Main_isStopped &&
