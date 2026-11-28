@@ -1726,6 +1726,34 @@ function Play_RemoteSwitchLiveStream(direction) {
 /* Capture live-player D-pad input before focused chat elements can consume it. */
 var Play_RemoteDpadCaptureInstalled = false;
 
+var Play_RemoteDpadDebugInstalled = false;
+var Play_RemoteDpadDebugEvents = [];
+
+function Play_RemoteDpadDebugCapture(e) {
+    try {
+        var doc = Main_body && Main_body.ownerDocument;
+        if (!doc) return;
+
+        Play_RemoteDpadDebugEvents.unshift(
+            'key=' + (e.key || '-') +
+            ' code=' + (e.code || '-') +
+            ' keyCode=' + e.keyCode +
+            ' which=' + e.which +
+            ' target=' + (e.target && (e.target.id || e.target.tagName) || '-')
+        );
+        if (Play_RemoteDpadDebugEvents.length > 5) Play_RemoteDpadDebugEvents.length = 5;
+
+        var panel = doc.getElementById('remote_dpad_debug');
+        if (!panel) {
+            panel = doc.createElement('div');
+            panel.id = 'remote_dpad_debug';
+            panel.style.cssText = 'position:fixed;top:8px;left:8px;z-index:2147483647;background:rgba(0,0,0,.92);color:#00ff88;border:2px solid #00ff88;padding:10px;font:18px monospace;white-space:pre-wrap;max-width:90%;pointer-events:none;';
+            (Main_body || doc.body).appendChild(panel);
+        }
+        panel.textContent = 'DPAD DEBUG (Web 781)\\n' + Play_RemoteDpadDebugEvents.join('\\n');
+    } catch (ignore) {}
+}
+
 function Play_RemoteDpadCapture(e) {
     var keyCode = e.keyCode,
         sidePanelShowing =
@@ -4688,6 +4716,10 @@ var seek_previews_carousel_offset = [-3, -2, -1, 0, 1, 2, 3];
 function Play_PreStart() {
     if (!Play_RemoteDpadCaptureInstalled && Main_body && Main_body.addEventListener) {
         Main_body.addEventListener('keydown', Play_RemoteDpadCapture, true);
+        if (!Play_RemoteDpadDebugInstalled && Main_body.ownerDocument) {
+            Main_body.ownerDocument.addEventListener('keydown', Play_RemoteDpadDebugCapture, true);
+            Play_RemoteDpadDebugInstalled = true;
+        }
         Play_RemoteDpadCaptureInstalled = true;
     }
 
