@@ -22,6 +22,7 @@
 var Sidepannel_PosFeed = 0;
 var Sidepannel_Sidepannel_Pos = 2;
 var Sidepannel_Callback;
+var Sidepannel_PlayerMode = false;
 var Sidepannel_IsMain = true;
 
 var Sidepannel_OffsetMovelTransform = 1;
@@ -515,6 +516,7 @@ function Sidepannel_Go(GoTo) {
 
 function Sidepannel_Start(callback, forceFeed) {
     Sidepannel_Callback = callback;
+    Sidepannel_PlayerMode = callback === Play_handleKeyDown;
     Main_removeEventListener('keydown', Sidepannel_Callback);
     if (!Sidepannel_IsMain || forceFeed) {
         if (AddUser_UserHasToken() || KickUser_IsKickOnly()) {
@@ -811,6 +813,12 @@ function Sidepannel_Scroll(skipAnimation) {
 }
 
 function Sidepannel_userLiveKeyRight() {
+    if (Sidepannel_PlayerMode) {
+        Sidepannel_PlayerMode = false;
+        Sidepannel_Hide();
+        Main_addEventListener('keydown', Play_handleKeyDown);
+        return;
+    }
     Sidepannel_HideEle(false, true);
     Sidepannel_Hidecenefeed();
     Main_AddClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
@@ -820,10 +828,18 @@ function Sidepannel_userLiveKeyRight() {
 
 function Sidepannel_userLiveKeyEnter() {
     if (!UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos] && Sidepannel_ObjNotNull()) {
-        Sidepannel_Hide(true);
+        var playerMode = Sidepannel_PlayerMode;
+        Sidepannel_PlayerMode = false;
+        Sidepannel_Hide(!playerMode);
         Main_values.Play_isHost = false;
 
-        Main_OpenLiveStream(Sidepannel_GetObj(), Sidepannel_PosFeed, UserLiveFeed_side_ids, Sidepannel_handleKeyDown, false);
+        Main_OpenLiveStream(
+            Sidepannel_GetObj(),
+            Sidepannel_PosFeed,
+            UserLiveFeed_side_ids,
+            playerMode ? Play_handleKeyDown : Sidepannel_handleKeyDown,
+            false
+        );
     }
 }
 
@@ -833,8 +849,14 @@ function Sidepannel_handleKeyDown(event) {
         case KEY_KEYBOARD_BACKSPACE:
         case KEY_RETURN:
         case KEY_3:
-            Sidepannel_Hide();
-            Main_SwitchScreen();
+            if (Sidepannel_PlayerMode) {
+                Sidepannel_PlayerMode = false;
+                Sidepannel_Hide();
+                Main_addEventListener('keydown', Play_handleKeyDown);
+            } else {
+                Sidepannel_Hide();
+                Main_SwitchScreen();
+            }
             break;
         case KEY_RIGHT:
             Sidepannel_userLiveKeyRight();
