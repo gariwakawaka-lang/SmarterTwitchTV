@@ -24,8 +24,14 @@ var version = {
     publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
     WebVersion: 'November 29 2026',
-    WebTag: 799, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 800, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 29 2026 (Web 800)',
+            changes: [
+                'Player: Back and Right activate the stream currently selected in the live-feed preview instead of closing the preview and restoring the previous stream'
+            ]
+        },
         {
             title: 'November 29 2026 (Web 799)',
             changes: [
