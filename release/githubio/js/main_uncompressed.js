@@ -8450,8 +8450,15 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 29 2026',
-        WebTag: 798, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 799, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 799)',
+                changes: [
+                    'Player: restore the selected stream title, game and viewer details beneath the native feed preview',
+                    'Player: pressing Right no longer rebuilds an already visible side-by-side chat layout or resizes the native video surface'
+                ]
+            },
             {
                 title: 'November 29 2026 (Web 798)',
                 changes: [
@@ -33231,28 +33238,20 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     function Play_RemoteOpenChat() {
         if (!Play_chat_container) return false;
 
-        // A separate chat column requires the non-fullscreen side-by-side player layout.
-        if (Play_isFullScreen) {
-            Play_isFullScreen = false;
-            if (typeof Play_SetFullScreen === 'function') Play_SetFullScreen(false);
-        }
-        Play_ChatPositions = 0;
-        if (typeof Play_SetChatSideBySide === 'function') Play_SetChatSideBySide();
+        // The stream may already have opened with its chat in the side column.
+        // RIGHT must be idempotent: do not rebuild the native video/chat layout,
+        // which can resize the video surface and leave a black gap on some TVs.
+        if (!Play_chat_container.classList.contains('hide')) return true;
 
+        // Reuse the layout selected when playback started; only reveal the chat.
         if (typeof Play_showChat === 'function') {
             Play_showChat();
         } else {
-            if (typeof Play_ChatPosition === 'function') Play_ChatPosition();
             Play_chat_container.classList.remove('hide');
         }
 
-        // Keep chat above the video surface; the layout remains inside the player scene.
-        Play_chat_container.style.zIndex = '8';
-        Play_chat_container.style.pointerEvents = 'auto';
-
         return true;
     }
-
     function Play_handleKeyDown(e) {
         // In the normal live player, remote arrows take priority over the transient channel-info overlay.
         if (
@@ -55312,7 +55311,11 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         // Keep the large browse card hidden over the main video, but retain the native
         // side-player preview while the user moves through the stream list.
         if (Sidepannel_PlayerMode) {
-            Main_AddClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
+            // Keep the stream information card visible below the native preview.
+            // The native player covers the thumbnail area; title/game/viewer details
+            // remain visible in the text area underneath it.
+            Main_RemoveClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
+            Sidepannel_UpdateThumbDiv();
             if (
                 Sidepannel_isShowingUserLive() &&
                 !Main_isStopped &&
