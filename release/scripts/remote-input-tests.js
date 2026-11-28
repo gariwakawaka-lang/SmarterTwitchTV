@@ -347,4 +347,42 @@ s.Sidepannel_UpdateThumb();
 check(thumbHidden && !thumbDetailsUpdated, 'player mode hides the large preview card and leaves video/chat unobstructed');
 check(s.previewStarted, 'player mode starts native stream preview while browsing the feed');
 
+
+/* Player-mode feed cleanup must not clear PlayerObj[0] unless a native preview
+ * actually replaced the main stream, and must reload the saved stream afterward. */
+const sidePanelAst = UglifyJS.parse(fs.readFileSync('app/specific/Sidepannel.js', 'utf8'));
+function sidePanelFunction(name) {
+    const node = sidePanelAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === name);
+    assert.ok(node, name + ' exists in production source');
+    return node.print_to_string();
+}
+vm.runInContext([
+    sidePanelFunction('Sidepannel_CheckIfIsLiveSTop'),
+    sidePanelFunction('Sidepannel_ClosePlayerFeed')
+].join(';'), s);
+let clearedSidePanelPlayers = 0,
+    restoredMainStreams = 0;
+Object.assign(s, {
+    Main_clearTimeout: () => {},
+    Main_IsOn_OSInterface: true,
+    Sidepannel_PlayerMode: true,
+    Play_PreviewId: null,
+    OSInterface_ClearSidePanelPlayer: () => { clearedSidePanelPlayers++; },
+    Play_CheckIfIsLiveCleanEnd: () => { s.Play_PreviewId = null; },
+    Sidepannel_HideWarningDialog: () => {},
+    Sidepannel_Hide: () => s.Sidepannel_CheckIfIsLiveSTop(),
+    Main_addEventListener: () => {},
+    Play_isOn: true,
+    Main_isStopped: false,
+    Play_Resume: () => { restoredMainStreams++; }
+});
+s.Sidepannel_ClosePlayerFeed();
+check(clearedSidePanelPlayers === 0, 'Back without a started preview does not clear the main video player');
+check(restoredMainStreams === 0, 'Back without a preview leaves the existing stream untouched');
+s.Sidepannel_PlayerMode = true;
+s.Play_PreviewId = 'preview-channel';
+s.Sidepannel_ClosePlayerFeed();
+check(clearedSidePanelPlayers === 1, 'closing a started preview clears its native preview player');
+check(restoredMainStreams === 1, 'closing a started preview reloads the original live stream');
+
 console.log(checks + ' remote input checks passed');
