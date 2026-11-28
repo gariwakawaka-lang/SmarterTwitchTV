@@ -1702,11 +1702,15 @@ function Play_RemoteSwitchLiveStream(direction) {
         data = [],
         pos = -1,
         index = -1,
+        nextIndex = -1,
+        candidateIndex,
+        step,
         i,
         j,
         duplicate;
 
     if (!currentId) return false;
+    direction = direction < 0 ? -1 : 1;
 
     // The account's Following feed is not necessarily the list the current stream
     // came from. Search every live feed that can own a stream before giving up.
@@ -1736,20 +1740,32 @@ function Play_RemoteSwitchLiveStream(direction) {
         data = UserLiveFeed_DataObj[pos] || [];
         index = -1;
         for (i = 0; i < data.length; i++) {
-            if (data[i] && String(data[i][14]) === String(currentId)) {
+            if (data[i] && !data[i].image && String(data[i][14]) === String(currentId)) {
                 index = i;
                 break;
             }
         }
-        if (index !== -1 && data.length > 1) break;
+        if (index < 0) continue;
+
+        // Feeds can contain banner cards. Never pass one to Main_OpenLiveStream;
+        // walk to the next actual channel in the requested direction instead.
+        nextIndex = -1;
+        for (step = 1; step < data.length; step++) {
+            candidateIndex = (index + direction * step) % data.length;
+            if (candidateIndex < 0) candidateIndex += data.length;
+            if (data[candidateIndex] && !data[candidateIndex].image && data[candidateIndex][14]) {
+                nextIndex = candidateIndex;
+                break;
+            }
+        }
+        if (nextIndex !== -1) {
+            index = nextIndex;
+            break;
+        }
         index = -1;
     }
 
-    if (index < 0 || data.length < 2) return false;
-
-    index += direction;
-    if (index < 0) index = data.length - 1;
-    else if (index >= data.length) index = 0;
+    if (index < 0) return false;
 
     UserLiveFeed_FeedPosX = pos;
     UserLiveFeed_FeedPosY[pos] = index;
@@ -1777,9 +1793,6 @@ function Play_RemoteDpadCapture(e) {
     isArrow = keyCode === KEY_LEFT || keyCode === KEY_RIGHT ||
         keyCode === KEY_UP || keyCode === KEY_DOWN;
 
-    // Preserve navigation/modal ownership, but do not let an idle player-focus
-    // entry swallow live-player D-pad input. The player UI itself is protected by
-    // the frames guard below and in Play_handleKeyDown.
     // The visible player controls, not a possibly stale global focus owner,
     // decide whether the player overlay gets the arrows. Hidden navigation must
     // never block the video after a scene transition.
