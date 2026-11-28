@@ -33049,6 +33049,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             PlayVod_isOn ||
             PlayClip_isOn ||
             Play_isPanelShowing() ||
+            (typeof Sidepannel_isShowingUserLiveSide === 'function' && Sidepannel_isShowingUserLiveSide()) ||
             UserLiveFeed_isPreviewShowing() ||
             Play_isEndDialogVisible() ||
             Play_MultiDialogVisible() ||
@@ -33060,10 +33061,10 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         var handled = false;
         if (e.keyCode === KEY_LEFT) {
-            PlayerUI_Channels();
+            if (typeof Sidepannel_Start === 'function') Sidepannel_Start(Play_handleKeyDown, true);
             handled = true;
         } else if (e.keyCode === KEY_RIGHT) {
-            Play_controls[Play_controlsChat].enterKey(1);
+            Play_controls[Play_controlsChatSide].enterKey(1);
             handled = true;
         } else if (e.keyCode === KEY_UP) {
             handled = Play_RemoteSwitchLiveStream(1);
@@ -33107,11 +33108,11 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             !PlayExtra_PicturePicture
         ) {
             if (e.keyCode === KEY_LEFT) {
-                PlayerUI_Channels();
+                if (typeof Sidepannel_Start === 'function') Sidepannel_Start(Play_handleKeyDown, true);
                 return;
             }
             if (e.keyCode === KEY_RIGHT) {
-                Play_controls[Play_controlsChat].enterKey(1);
+                Play_controls[Play_controlsChatSide].enterKey(1);
                 return;
             }
             if (e.keyCode === KEY_UP && Play_RemoteSwitchLiveStream(1)) return;
@@ -54842,6 +54843,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     var Sidepannel_PosFeed = 0;
     var Sidepannel_Sidepannel_Pos = 2;
     var Sidepannel_Callback;
+    var Sidepannel_PlayerMode = false;
     var Sidepannel_IsMain = true;
 
     var Sidepannel_OffsetMovelTransform = 1;
@@ -55338,6 +55340,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function Sidepannel_Start(callback, forceFeed) {
         Sidepannel_Callback = callback;
+        Sidepannel_PlayerMode = typeof Play_handleKeyDown !== 'undefined' && callback === Play_handleKeyDown;
         Main_removeEventListener('keydown', Sidepannel_Callback);
         if (!Sidepannel_IsMain || forceFeed) {
             if (AddUser_UserHasToken() || KickUser_IsKickOnly()) {
@@ -55633,6 +55636,12 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Sidepannel_userLiveKeyRight() {
+        if (Sidepannel_PlayerMode) {
+            Sidepannel_PlayerMode = false;
+            Sidepannel_Hide();
+            Main_addEventListener('keydown', Play_handleKeyDown);
+            return;
+        }
         Sidepannel_HideEle(false, true);
         Sidepannel_Hidecenefeed();
         Main_AddClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
@@ -55642,10 +55651,18 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     function Sidepannel_userLiveKeyEnter() {
         if (!UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos] && Sidepannel_ObjNotNull()) {
-            Sidepannel_Hide(true);
+            var playerMode = Sidepannel_PlayerMode;
+            Sidepannel_PlayerMode = false;
+            Sidepannel_Hide(!playerMode);
             Main_values.Play_isHost = false;
 
-            Main_OpenLiveStream(Sidepannel_GetObj(), Sidepannel_PosFeed, UserLiveFeed_side_ids, Sidepannel_handleKeyDown, false);
+            Main_OpenLiveStream(
+                Sidepannel_GetObj(),
+                Sidepannel_PosFeed,
+                UserLiveFeed_side_ids,
+                playerMode ? Play_handleKeyDown : Sidepannel_handleKeyDown,
+                false
+            );
         }
     }
 
@@ -55655,8 +55672,14 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             case KEY_KEYBOARD_BACKSPACE:
             case KEY_RETURN:
             case KEY_3:
-                Sidepannel_Hide();
-                Main_SwitchScreen();
+                if (Sidepannel_PlayerMode) {
+                    Sidepannel_PlayerMode = false;
+                    Sidepannel_Hide();
+                    Main_addEventListener('keydown', Play_handleKeyDown);
+                } else {
+                    Sidepannel_Hide();
+                    Main_SwitchScreen();
+                }
                 break;
             case KEY_RIGHT:
                 Sidepannel_userLiveKeyRight();
