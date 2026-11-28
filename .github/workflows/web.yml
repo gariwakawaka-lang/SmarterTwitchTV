@@ -28,6 +28,8 @@ jobs:
 
             - name: Sync with latest master
               run: |
+                  git fetch origin master
+                  git rebase origin/master
 
             - uses: actions/setup-node@v4
               with:
@@ -47,8 +49,6 @@ jobs:
               run: |
                   git config user.name "github-actions[bot]"
                   git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-                  git fetch origin master
-                  git rebase origin/master
                   git add release/index.html release/extrapageindex.html release/phonechat.html release/githubio release/phonechat-assets
                   if git diff --cached --quiet; then
                       echo "Generated web files are already up to date"
