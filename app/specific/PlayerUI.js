@@ -489,7 +489,7 @@ function PlayerUI_ActivateBar(index) {
 }
 
 function PlayerUI_Channels() {
-    var mode = PlayerUI_State.mode;
+    var mode = PlayerUI_State.mode || PlayerUI_Mode();
     PlayerUI_Close(true);
     if (!mode) return;
     UserLiveFeed_FeedPosX = AddUser_UserIsSet() ? UserLiveFeedobj_UserLivePos : UserLiveFeedobj_LivePos;
