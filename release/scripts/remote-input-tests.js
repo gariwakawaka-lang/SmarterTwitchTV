@@ -160,7 +160,7 @@ s.UIFocus_Clear();
 const chatNode = UglifyJS.parse(fs.readFileSync('app/specific/PlayEtc.js', 'utf8'));
 const remoteOpenChatNode = chatNode.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Play_RemoteOpenChat');
 assert.ok(remoteOpenChatNode, 'Play_RemoteOpenChat exists');
-const chatClasses = new Set();
+const chatClasses = new Set(['hide']);
 const chatContainer = {
     offsetWidth: 300,
     classList: {
