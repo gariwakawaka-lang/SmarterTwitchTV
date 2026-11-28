@@ -2263,14 +2263,14 @@ function Play_OpenLiveFeedCheck() {
     if (Play_PreviewId || Play_CheckLiveThumb()) Play_OpenLiveFeed();
 }
 
-function Play_OpenLiveFeed() {
+function Play_OpenLiveFeed(skipThumbnailCheck) {
     Play_SavePlayData();
     Main_values.Play_isHost = false;
 
-    Play_OpenFeed(Play_handleKeyDown);
+    Play_OpenFeed(Play_handleKeyDown, skipThumbnailCheck);
 }
 
-function Play_OpenFeed(keyfun) {
+function Play_OpenFeed(keyfun, skipThumbnailCheck) {
     if (!Main_IsOn_OSInterface) {
         if (PlayClip_isOn || PlayVod_isOn) {
             PlayClip_isOn = false;
@@ -2315,19 +2315,20 @@ function Play_OpenFeed(keyfun) {
         }
 
         UserLiveFeed_Hide(Play_PreviewId);
-        Play_OpenLiveStream(keyfun);
+        Play_OpenLiveStream(keyfun, skipThumbnailCheck);
     }
 
     Play_StopStay();
 }
 
-function Play_OpenLiveStream(keyfun) {
+function Play_OpenLiveStream(keyfun, skipThumbnailCheck) {
     Main_OpenLiveStream(
         UserLiveFeed_GetObj(UserLiveFeed_FeedPosX),
         UserLiveFeed_FeedPosX + '_' + UserLiveFeed_FeedPosY[UserLiveFeed_FeedPosX],
         UserLiveFeed_ids,
         keyfun,
-        !UserLiveFeed_CheckVod()
+        !UserLiveFeed_CheckVod(),
+        skipThumbnailCheck
     );
 }
 
