@@ -344,6 +344,25 @@ check(
     'original feed layout styles are restored'
 );
 
+/* In player-feed preview mode, Back and Right both activate the selected channel. */
+const sideHandlerAst = UglifyJS.parse(fs.readFileSync('app/specific/Sidepannel.js', 'utf8'));
+const sideHandlerNode = sideHandlerAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_handleKeyDown');
+assert.ok(sideHandlerNode, 'Sidepannel_handleKeyDown exists');
+vm.runInContext(sideHandlerNode.print_to_string(), s);
+let selectedStreamActivations = 0,
+    playerFeedCloses = 0;
+Object.assign(s, {
+    Sidepannel_PlayerMode: true,
+    Sidepannel_userLiveKeyEnter: () => { selectedStreamActivations++; },
+    Sidepannel_ClosePlayerFeed: () => { playerFeedCloses++; },
+    Sidepannel_userLiveKeyRight: () => {}
+});
+s.Sidepannel_handleKeyDown({keyCode: 8});
+check(selectedStreamActivations === 1 && playerFeedCloses === 0, 'Back activates the stream selected in player preview');
+s.Sidepannel_handleKeyDown({keyCode: 39});
+check(selectedStreamActivations === 2 && playerFeedCloses === 0, 'Right activates the stream selected in player preview');
+s.Sidepannel_PlayerMode = false;
+
 /* Player overlay shows only the vertical stream list; hide the browse-scene preview card. */
 const updateThumbNode = sideAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_UpdateThumb');
 assert.ok(updateThumbNode, 'Sidepannel_UpdateThumb exists in production source');
