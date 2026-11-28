@@ -8450,8 +8450,14 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 29 2026',
-        WebTag: 801, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 802, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 802)',
+                changes: [
+                    'Player: Down now toggles the animated chat overlay; Right toggles the native side-by-side chat layout and restores the previous layout on the next press'
+                ]
+            },
             {
                 title: 'November 29 2026 (Web 801)',
                 changes: [
@@ -33241,8 +33247,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             if (e.stopImmediatePropagation) e.stopImmediatePropagation();
         }
     }
-    /* RIGHT toggles the existing side chat with a short slide animation.
-     * It deliberately does not rebuild or resize the native video layout. */
+    /* DOWN toggles the existing chat overlay with a short slide animation. */
     function Play_RemoteOpenChat() {
         if (!Play_chat_container) return false;
 
@@ -33275,6 +33280,18 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         Play_chat_container.classList.remove('remote_chat_closed');
         return true;
     }
+    /* RIGHT toggles the app's native side-by-side chat layout and restores it on the next press. */
+    function Play_RemoteToggleSeparateChat() {
+        if (!Play_chat_container || typeof Play_SetFullScreen !== 'function') return false;
+
+        clearTimeout(Play_chat_container._remoteChatHideTimeout);
+        Play_chat_container.classList.remove('remote_chat_slide');
+        Play_chat_container.classList.remove('remote_chat_closed');
+
+        Play_isFullScreen = !Play_isFullScreen;
+        Play_SetFullScreen(Play_isFullScreen);
+        return true;
+    }
     function Play_handleKeyDown(e) {
         // In the normal live player, remote arrows take priority over the transient channel-info overlay.
         if (
@@ -33295,17 +33312,15 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                 return;
             }
             if (e.keyCode === KEY_RIGHT) {
-                // Do not trust Play_isChatShown() here: it only checks the "hide" class,
-                // which can remain stale while the chat position or stacking is wrong.
+                Play_RemoteToggleSeparateChat();
+                return;
+            }
+            if (e.keyCode === KEY_DOWN) {
                 Play_RemoteOpenChat();
                 return;
             }
             if (e.keyCode === KEY_UP) {
                 Play_RemoteSwitchLiveStream(1);
-                return;
-            }
-            if (e.keyCode === KEY_DOWN) {
-                Play_RemoteSwitchLiveStream(-1);
                 return;
             }
         }
