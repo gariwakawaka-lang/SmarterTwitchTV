@@ -24,8 +24,15 @@ var version = {
     publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
     WebVersion: 'November 29 2026',
-    WebTag: 797, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 798, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 29 2026 (Web 798)',
+            changes: [
+                'Player: closing the live-feed panel no longer clears the main video player when no preview was started; if a native preview replaced the main player, the original live stream is resumed when the panel closes',
+                'Tests: cover Back/close cleanup with and without a started native preview'
+            ]
+        },
         {
             title: 'November 29 2026 (Web 796)',
             changes: [
