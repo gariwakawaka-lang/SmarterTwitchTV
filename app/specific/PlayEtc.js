@@ -1744,6 +1744,7 @@ function Play_handleKeyDown(e) {
         !PlayVod_isOn &&
         !PlayClip_isOn &&
         Play_isFullScreen &&
+        !Play_isPanelShowing() &&
         !UserLiveFeed_isPreviewShowing() &&
         !Play_isEndDialogVisible() &&
         !Play_MultiDialogVisible() &&
