@@ -1768,6 +1768,7 @@ function Play_handleKeyDown(e) {
     if (
         Play_isOn &&
         Main_isScene2DocVisible() &&
+        typeof Play_isFullScreen !== 'undefined' &&
         !PlayVod_isOn &&
         !PlayClip_isOn &&
         Play_isFullScreen &&
