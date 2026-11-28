@@ -24,8 +24,12 @@ var version = {
     publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
     WebVersion: 'November 28 2026',
-    WebTag: 784, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 785, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 29 2026 (Web 785)',
+            changes: ['Fix: route captured D-pad keys through the existing player key handler instead of duplicating stream, chat and side-panel actions']
+        },
         {
             title: 'November 28 2026 (Web 784)',
             changes: ['Fix: keep live-player D-pad navigation active while the live-feed preview is visible; remove temporary D-pad diagnostics']
