@@ -115,7 +115,7 @@ function productionFunction(name) {
     return node.print_to_string();
 }
 s.Play_RemoteDpadDebugReport = () => {}; // UI reporting is tested on-device; this test isolates routing.
-vm.runInContext(productionFunction('Play_RemoteDpadCapture') + ';' + productionFunction('Play_RemoteSwitchLiveStream'), s);
+vm.runInContext([productionFunction('Play_RemoteDpadCapture'), productionFunction('Play_RemoteOpenChat'), productionFunction('Play_RemoteSwitchLiveStream')].join(';'), s);
 Object.assign(s, {
     KEY_LEFT: 37, KEY_RIGHT: 39, KEY_UP: 38, KEY_DOWN: 40, KEY_ENTER: 13,
     PlayerUI_State: {frames: [], suspended: false},
@@ -156,6 +156,49 @@ remote = remoteEvent(21);
 s.Play_RemoteDpadCapture(remote);
 check(playerKeys.pop() === 37, 'Android native keycode 21 is normalized to Left');
 s.UIFocus_Clear();
+
+/* Exercise the actual player action path, not only document-level key delivery. */
+let chatShowCalls = 0,
+    sidePanelStarts = 0,
+    streamDirections = [];
+Object.assign(s, {
+    Play_isOn: true,
+    Main_isScene2DocVisible: () => 1,
+    Play_isFullScreen: true,
+    PlayVod_isOn: false,
+    PlayClip_isOn: false,
+    Play_isEndDialogVisible: () => false,
+    Play_MultiDialogVisible: () => false,
+    Play_MultiEnable: false,
+    PlayExtra_PicturePicture: false,
+    PlayerUI_State: {frames: [], suspended: false},
+    Sidepannel_isShowingUserLiveSide: () => false,
+    Sidepannel_Start: (callback, forceFeed) => {
+        sidePanelStarts++;
+        check(callback === s.Play_handleKeyDown && forceFeed === true, 'Left opens the player feed panel in player mode');
+    },
+    Play_RemoteSwitchLiveStream: direction => {
+        streamDirections.push(direction);
+        return true;
+    },
+    Play_chat_container: {
+        className: 'chat_container',
+        style: {},
+        classList: {remove(name) { this.removed = name; }}
+    },
+    Play_ChatPositions: 5,
+    Play_showChat: () => { chatShowCalls++; }
+});
+vm.runInContext(productionFunction('Play_RemoteOpenChat') + ';' + productionFunction('Play_handleKeyDown'), s);
+s.Play_handleKeyDown({keyCode: 39});
+check(chatShowCalls === 1, 'Right always re-applies chat visibility even if chat already appears visible');
+check(s.Play_ChatPositions === 0, 'Right moves chat to the right-hand position');
+check(s.Play_chat_container.style.zIndex === '8' && s.Play_chat_container.style.pointerEvents === 'auto', 'Right restores chat stacking and interaction');
+s.Play_handleKeyDown({keyCode: 37});
+check(sidePanelStarts === 1, 'Left opens the player feed panel');
+s.Play_handleKeyDown({keyCode: 38});
+s.Play_handleKeyDown({keyCode: 40});
+check(streamDirections.join(',') === '1,-1', 'Up advances and Down goes to the previous live stream');
 
 /* Live channel switching searches the feed that actually contains the playing channel,
  * rather than assuming every signed-in viewer is watching from Following. */
