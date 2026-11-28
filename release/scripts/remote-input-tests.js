@@ -234,14 +234,9 @@ Object.assign(s, {
         separateLayoutCalls++;
         check(value === s.Play_isFullScreen, 'RIGHT applies the selected native chat layout');
     },
-    Play_RemoteOpenChat: () => { overlayCalls++; },
-    Play_RemoteToggleSeparateChat: function () {
-        s.Play_isFullScreen = !s.Play_isFullScreen;
-        s.Play_SetFullScreen(s.Play_isFullScreen);
-        return true;
-    }
+    Play_RemoteOpenChat: () => { overlayCalls++; }
 });
-vm.runInContext(productionFunction('Play_handleKeyDown'), s);
+vm.runInContext(productionFunction('Play_RemoteToggleSeparateChat') + ';' + productionFunction('Play_handleKeyDown'), s);
 s.Play_handleKeyDown({keyCode: 39});
 check(separateLayoutCalls === 1 && s.Play_isFullScreen === false, 'RIGHT opens the native side-by-side chat layout');
 s.Play_handleKeyDown({keyCode: 39});
