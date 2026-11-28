@@ -1740,6 +1740,7 @@ function Play_handleKeyDown(e) {
     // Up/Down = next/previous live channel. Other modes keep their own controls.
     if (
         Play_isOn &&
+        typeof Play_isFullScreen !== 'undefined' &&
         !PlayVod_isOn &&
         !PlayClip_isOn &&
         Play_isFullScreen &&
