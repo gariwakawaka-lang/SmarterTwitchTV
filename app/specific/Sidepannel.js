@@ -516,7 +516,7 @@ function Sidepannel_Go(GoTo) {
 
 function Sidepannel_Start(callback, forceFeed) {
     Sidepannel_Callback = callback;
-    Sidepannel_PlayerMode = callback === Play_handleKeyDown;
+    Sidepannel_PlayerMode = typeof Play_handleKeyDown !== 'undefined' && callback === Play_handleKeyDown;
     Main_removeEventListener('keydown', Sidepannel_Callback);
     if (!Sidepannel_IsMain || forceFeed) {
         if (AddUser_UserHasToken() || KickUser_IsKickOnly()) {
