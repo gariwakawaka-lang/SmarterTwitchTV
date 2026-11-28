@@ -24,8 +24,16 @@ var version = {
     publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
     WebVersion: 'November 29 2026',
-    WebTag: 793, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 794, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 29 2026 (Web 794)',
+            changes: [
+                'Player: Left now moves the existing live-feed side panel from the hidden browsing scene into the active video scene, so the stream list is actually visible over the playing video; closing the panel restores the original DOM position and layout',
+                'Player: removed the temporary on-screen D-pad diagnostic table',
+                'Tests: verify feed overlay reparenting/restoration and check that the diagnostic overlay is absent from the production player code'
+            ]
+        },
         {
             title: 'November 29 2026 (Web 793)',
             changes: [

@@ -52,6 +52,69 @@ var Sidepannel_Positions = {};
 
 var Sidepannel_AnimationTimeout = 200; //Same value as side_panel_holder_ani
 
+/* The browsing scene is hidden while video plays. Reparent its existing feed overlay
+ * into scene2 for player mode, then put it back exactly where it came from on close. */
+var Sidepannel_PlayerOverlayState = null;
+
+function Sidepannel_SetPlayerOverlay(show) {
+    var element = Sidepannel_scenefeed || Main_getElementById('scenefeed'),
+        scene = Main_Scene2Doc || Main_getElementById('scene2');
+
+    if (show) {
+        if (!element || !scene || !element.parentNode) return false;
+        if (element.parentNode === scene) return true;
+
+        var parent = element.parentNode;
+        Sidepannel_PlayerOverlayState = {
+            element: element,
+            parent: parent,
+            nextSibling: element.nextSibling,
+            position: element.style.position,
+            top: element.style.top,
+            left: element.style.left,
+            width: element.style.width,
+            height: element.style.height,
+            transform: element.style.transform,
+            zIndex: element.style.zIndex,
+            pointerEvents: element.style.pointerEvents,
+            opacity: element.style.opacity
+        };
+
+        scene.appendChild(element);
+        element.style.position = 'absolute';
+        element.style.top = '0';
+        element.style.left = '0';
+        element.style.width = '100%';
+        element.style.height = '100%';
+        element.style.transform = 'none';
+        element.style.zIndex = '40';
+        element.style.pointerEvents = 'auto';
+        element.style.opacity = '1';
+        return true;
+    }
+
+    var state = Sidepannel_PlayerOverlayState;
+    if (!state) return false;
+
+    if (state.nextSibling && state.nextSibling.parentNode === state.parent) {
+        state.parent.insertBefore(state.element, state.nextSibling);
+    } else {
+        state.parent.appendChild(state.element);
+    }
+
+    state.element.style.position = state.position;
+    state.element.style.top = state.top;
+    state.element.style.left = state.left;
+    state.element.style.width = state.width;
+    state.element.style.height = state.height;
+    state.element.style.transform = state.transform;
+    state.element.style.zIndex = state.zIndex;
+    state.element.style.pointerEvents = state.pointerEvents;
+    state.element.style.opacity = state.opacity;
+    Sidepannel_PlayerOverlayState = null;
+    return true;
+}
+
 function Sidepannel_AddFocusMain() {
     Main_AddClass(
         'side_panel_movel_new_' + Sidepannel_Sidepannel_Pos,
@@ -122,7 +185,10 @@ function Sidepannel_FindClosest() {
 }
 
 function Sidepannel_isShowingUserLive() {
-    return Sidepannel_isShowingUserLiveSide() && Main_isScene1DocVisible();
+    return (
+        Sidepannel_isShowingUserLiveSide() &&
+        (Main_isScene1DocVisible() || (Sidepannel_PlayerMode && Sidepannel_PlayerOverlayState && Main_isScene2DocVisible()))
+    );
 }
 
 function Sidepannel_isShowingUserLiveSide() {
@@ -238,7 +304,7 @@ function Sidepannel_UpdateThumb() {
     if (Sidepannel_isShowingUserLive()) {
         Main_RemoveClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
 
-        if (!Main_isStopped && Settings_Obj_default('show_side_player')) {
+        if (!Sidepannel_PlayerMode && !Main_isStopped && Settings_Obj_default('show_side_player')) {
             if (Sidepannel_ObjNotNull()) {
                 var ChannelId = UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed][14];
 
@@ -532,6 +598,7 @@ function Sidepannel_Start(callback, forceFeed) {
 }
 
 function Sidepannel_StartFeed() {
+    if (Sidepannel_PlayerMode) Sidepannel_SetPlayerOverlay(true);
     Main_HideElement('navigation-shell');
     Main_HideLoadDialog();
     Sidepannel_IsMain = false;
@@ -631,6 +698,7 @@ function Sidepannel_Hide(PreventCleanQualities) {
 
     Main_removeEventListener('keydown', Sidepannel_handleKeyDown);
     Main_removeEventListener('keydown', Sidepannel_handleKeyDownMain);
+    if (Sidepannel_PlayerOverlayState) Sidepannel_SetPlayerOverlay(false);
 }
 
 function Sidepannel_HideEle(PreventCleanQualities, full) {

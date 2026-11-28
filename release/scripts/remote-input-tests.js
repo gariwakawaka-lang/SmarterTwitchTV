@@ -114,7 +114,6 @@ function productionFunction(name) {
     assert.ok(node, name + ' exists in production source');
     return node.print_to_string();
 }
-s.Play_RemoteDpadDebugReport = () => {}; // UI reporting is tested on-device; this test isolates routing.
 vm.runInContext([productionFunction('Play_RemoteDpadCapture'), productionFunction('Play_RemoteOpenChat'), productionFunction('Play_RemoteSwitchLiveStream')].join(';'), s);
 Object.assign(s, {
     KEY_LEFT: 37, KEY_RIGHT: 39, KEY_UP: 38, KEY_DOWN: 40, KEY_ENTER: 13,
@@ -236,5 +235,84 @@ check(!s.Play_RemoteSwitchLiveStream(1) && openedFeeds.length === 0, 'unknown ch
 s.UserLiveFeed_DataObj[2] = streamRows(['only-channel']);
 s.Play_data.data[14] = 'only-channel';
 check(!s.Play_RemoteSwitchLiveStream(1) && openedFeeds.length === 0, 'single-item feed does not restart the player');
+
+
+/* There must be no on-screen diagnostic HUD in the production player bundle. */
+const productionPlaySource = fs.readFileSync('app/specific/PlayEtc.js', 'utf8');
+check(
+    !/Play_RemoteDpadDebugReport|remote-dpad-debug|REMOTE DEBUG/.test(productionPlaySource),
+    'the temporary D-pad diagnostic overlay is removed'
+);
+
+/* The player feed is a child of scene1 in the original layout, which is hidden during playback.
+ * Verify that player mode moves it over scene2 and restores its exact parent/styles on close. */
+const sideAst = UglifyJS.parse(fs.readFileSync('app/specific/Sidepannel.js', 'utf8'));
+const overlayNode = sideAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_SetPlayerOverlay');
+assert.ok(overlayNode, 'Sidepannel_SetPlayerOverlay exists in production source');
+vm.runInContext(overlayNode.print_to_string(), s);
+
+function mockParent() {
+    return {
+        children: [],
+        appendChild(node) {
+            if (node.parentNode) {
+                const old = node.parentNode.children;
+                const index = old.indexOf(node);
+                if (index >= 0) old.splice(index, 1);
+            }
+            this.children.push(node);
+            node.parentNode = this;
+        },
+        insertBefore(node, reference) {
+            if (node.parentNode) {
+                const old = node.parentNode.children;
+                const index = old.indexOf(node);
+                if (index >= 0) old.splice(index, 1);
+            }
+            const index = this.children.indexOf(reference);
+            this.children.splice(index < 0 ? this.children.length : index, 0, node);
+            node.parentNode = this;
+        }
+    };
+}
+const originalParent = mockParent();
+const playerScene = mockParent();
+const followingSibling = {parentNode: null};
+const overlayElement = {
+    parentNode: null,
+    style: {
+        position: '', top: '', left: '', width: '', height: '',
+        transform: 'translateY(-100%)', zIndex: '', pointerEvents: '', opacity: ''
+    }
+};
+Object.defineProperty(overlayElement, 'nextSibling', {
+    get() {
+        const siblings = this.parentNode ? this.parentNode.children : [];
+        return siblings[siblings.indexOf(this) + 1] || null;
+    }
+});
+originalParent.appendChild(overlayElement);
+originalParent.appendChild(followingSibling);
+Object.assign(s, {
+    Sidepannel_scenefeed: overlayElement,
+    Sidepannel_PlayerOverlayState: null,
+    Main_Scene2Doc: playerScene
+});
+check(s.Sidepannel_SetPlayerOverlay(true), 'player feed overlay moves into scene2');
+check(overlayElement.parentNode === playerScene, 'player feed is no longer trapped in hidden scene1');
+check(
+    overlayElement.style.transform === 'none' &&
+    overlayElement.style.top === '0' &&
+    overlayElement.style.zIndex === '40',
+    'player feed overlay is placed visibly above the video'
+);
+check(s.Sidepannel_SetPlayerOverlay(false), 'closing the panel restores the feed overlay');
+check(overlayElement.parentNode === originalParent, 'feed DOM returns to its original scene1 parent');
+check(
+    overlayElement.style.transform === 'translateY(-100%)' &&
+    overlayElement.style.position === '' &&
+    overlayElement.style.zIndex === '',
+    'original feed layout styles are restored'
+);
 
 console.log(checks + ' remote input checks passed');
