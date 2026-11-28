@@ -8450,8 +8450,12 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 28 2026',
-        WebTag: 785, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 786, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 786)',
+                changes: ['Fix: prioritize live-player D-pad actions over the legacy preview-thumbnail arrow navigation']
+            },
             {
                 title: 'November 29 2026 (Web 785)',
                 changes: [
@@ -33103,7 +33107,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             !PlayVod_isOn &&
             !PlayClip_isOn &&
             Play_isFullScreen &&
-            !UserLiveFeed_isPreviewShowing() &&
             !Play_isEndDialogVisible() &&
             !Play_MultiDialogVisible() &&
             !Play_MultiEnable &&
