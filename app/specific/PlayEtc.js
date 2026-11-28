@@ -1727,12 +1727,23 @@ function Play_RemoteSwitchLiveStream(direction) {
 var Play_RemoteDpadCaptureInstalled = false;
 
 function Play_RemoteDpadCapture(e) {
+    var keyCode = e.keyCode,
+        sidePanelShowing =
+            typeof Sidepannel_isShowingUserLiveSide === 'function' && Sidepannel_isShowingUserLiveSide();
+
+    // Android WebView reports native DPAD keycodes (19–23), while desktop browsers
+    // report the usual arrow/Enter keycodes (37–40/13).
+    if (keyCode === 21) keyCode = KEY_LEFT;
+    else if (keyCode === 22) keyCode = KEY_RIGHT;
+    else if (keyCode === 19) keyCode = KEY_UP;
+    else if (keyCode === 20) keyCode = KEY_DOWN;
+    else if (keyCode === 23 && sidePanelShowing) keyCode = KEY_ENTER;
+
     if (
         !Play_isOn ||
         !Main_isScene2DocVisible() ||
         PlayVod_isOn ||
         PlayClip_isOn ||
-        (typeof Sidepannel_isShowingUserLiveSide === 'function' && Sidepannel_isShowingUserLiveSide()) ||
         UserLiveFeed_isPreviewShowing() ||
         Play_isEndDialogVisible() ||
         Play_MultiDialogVisible() ||
@@ -1741,18 +1752,28 @@ function Play_RemoteDpadCapture(e) {
         (typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames && PlayerUI_State.frames.length)
     ) return;
 
+    // The side panel has its own key listener. Translate native Android keycodes
+    // here because the legacy listener only understands browser keycodes.
+    if (sidePanelShowing) {
+        if (keyCode !== e.keyCode && typeof Sidepannel_handleKeyDown === 'function') {
+            Sidepannel_handleKeyDown({ keyCode: keyCode });
+            if (e.preventDefault) e.preventDefault();
+            if (e.stopPropagation) e.stopPropagation();
+            if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+        }
+        return;
+    }
+
     var handled = false;
-    if (e.keyCode === KEY_LEFT) {
+    if (keyCode === KEY_LEFT) {
         if (typeof Sidepannel_Start === 'function') Sidepannel_Start(Play_handleKeyDown, true);
         handled = true;
-    } else if (e.keyCode === KEY_RIGHT) {
-        if (!Play_isChatShown()) {
-                Play_showChat();
-            }
+    } else if (keyCode === KEY_RIGHT) {
+        if (!Play_isChatShown()) Play_showChat();
         handled = true;
-    } else if (e.keyCode === KEY_UP) {
+    } else if (keyCode === KEY_UP) {
         handled = Play_RemoteSwitchLiveStream(1);
-    } else if (e.keyCode === KEY_DOWN) {
+    } else if (keyCode === KEY_DOWN) {
         handled = Play_RemoteSwitchLiveStream(-1);
     }
 
