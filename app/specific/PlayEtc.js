@@ -1741,9 +1741,17 @@ function Play_RemoteDpadCapture(e) {
     isArrow = keyCode === KEY_LEFT || keyCode === KEY_RIGHT ||
         keyCode === KEY_UP || keyCode === KEY_DOWN;
 
-    // Let modal/player UI focus owners receive input through the normal UIFocus
-    // listener. A document capture handler must never jump ahead of that owner.
-    if (typeof UIFocus_Stack !== 'undefined' && UIFocus_Stack.length) return;
+    // Preserve navigation/modal ownership, but do not let an idle player-focus
+    // entry swallow live-player D-pad input. The player UI itself is protected by
+    // the frames guard below and in Play_handleKeyDown.
+    if (typeof UIFocus_Stack !== 'undefined' && UIFocus_Stack.length) {
+        var focusOwner = UIFocus_Stack[UIFocus_Stack.length - 1];
+        if (
+            !focusOwner ||
+            focusOwner.id !== 'player' ||
+            (typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames && PlayerUI_State.frames.length)
+        ) return;
+    }
 
     // The side panel owns navigation while it is visible. Dispatch exactly once
     // here because this capture listener runs before the panel's normal listener.
