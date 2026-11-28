@@ -8449,9 +8449,15 @@
         VersionBase: '3.0',
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
-        WebVersion: 'November 28 2026',
-        WebTag: 790, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebVersion: 'November 29 2026',
+        WebTag: 791, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 791)',
+                changes: [
+                    'Fix: live-player D-pad routing now follows visible player controls instead of stale focus-stack entries; channel switching searches the feed that actually contains the current stream'
+                ]
+            },
             {
                 title: 'November 29 2026 (Web 790)',
                 changes: [
@@ -33060,19 +33066,55 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     /* D-pad channel switching for the ordinary live player. Keep this out of VOD,
      * clips, preview feeds, dialogs, PiP and multistream so their own controls survive. */
     function Play_RemoteSwitchLiveStream(direction) {
-        var pos = AddUser_UserIsSet() ? UserLiveFeedobj_UserLivePos : UserLiveFeedobj_LivePos,
-            data = UserLiveFeed_DataObj[pos] || [],
-            currentId = Play_data.data && Play_data.data[14],
+        var currentId = Play_data.data && Play_data.data[14],
+            preferredPos = UserLiveFeed_FeedPosX,
+            positions = [],
+            data = [],
+            pos = -1,
             index = -1,
-            i;
+            i,
+            j,
+            duplicate;
 
-        if (!data.length || !currentId) return false;
-        for (i = 0; i < data.length; i++) {
-            if (String(data[i][14]) === String(currentId)) {
-                index = i;
-                break;
-            }
+        if (!currentId) return false;
+
+        // The account's Following feed is not necessarily the list the current stream
+        // came from. Search every live feed that can own a stream before giving up.
+        if (preferredPos >= UserLiveFeedobj_AGamesPos && preferredPos <= UserLiveFeedobj_UserLivePos) {
+            positions.push(preferredPos);
         }
+        if (AddUser_UserIsSet()) positions.push(UserLiveFeedobj_UserLivePos);
+        positions.push(
+            UserLiveFeedobj_LivePos,
+            UserLiveFeedobj_FeaturedPos,
+            UserLiveFeedobj_GamesPos,
+            UserLiveFeedobj_AGamesPos,
+            UserLiveFeedobj_CurrentGamePos
+        );
+
+        for (j = 0; j < positions.length; j++) {
+            pos = positions[j];
+            duplicate = false;
+            for (i = 0; i < j; i++) {
+                if (positions[i] === pos) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (duplicate) continue;
+
+            data = UserLiveFeed_DataObj[pos] || [];
+            index = -1;
+            for (i = 0; i < data.length; i++) {
+                if (data[i] && String(data[i][14]) === String(currentId)) {
+                    index = i;
+                    break;
+                }
+            }
+            if (index !== -1 && data.length > 1) break;
+            index = -1;
+        }
+
         if (index < 0 || data.length < 2) return false;
 
         index += direction;
@@ -33107,14 +33149,17 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         // Preserve navigation/modal ownership, but do not let an idle player-focus
         // entry swallow live-player D-pad input. The player UI itself is protected by
         // the frames guard below and in Play_handleKeyDown.
-        if (typeof UIFocus_Stack !== 'undefined' && UIFocus_Stack.length) {
-            var focusOwner = UIFocus_Stack[UIFocus_Stack.length - 1];
-            // A suspended owner (commonly the navigation shell underneath playback)
-            // does not own player input. Only an active overlay may intercept keys.
-            if (focusOwner && !focusOwner.suspended) {
-                if (focusOwner.id !== 'player') return;
-                if (typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames && PlayerUI_State.frames.length) return;
-            }
+        // The visible player controls, not a possibly stale global focus owner,
+        // decide whether the player overlay gets the arrows. Hidden navigation must
+        // never block the video after a scene transition.
+        if (isArrow && typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames && PlayerUI_State.frames.length && !PlayerUI_State.suspended) {
+            // This capture listener runs before DOM-target handlers; dispatch to the
+            // visible player controls here so focused thumbnails cannot swallow keys.
+            if (typeof PlayerUI_Handle === 'function') PlayerUI_Handle({keyCode: keyCode}, false);
+            if (e.preventDefault) e.preventDefault();
+            if (e.stopPropagation) e.stopPropagation();
+            if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+            return;
         }
 
         // The side panel owns navigation while it is visible. Dispatch exactly once
