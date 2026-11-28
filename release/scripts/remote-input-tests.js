@@ -156,31 +156,43 @@ s.Play_RemoteDpadCapture(remote);
 check(playerKeys.pop() === 37, 'Android native keycode 21 is normalized to Left');
 s.UIFocus_Clear();
 
-/* Remote RIGHT must preserve a chat column that is already visible. */
+/* Remote RIGHT toggles the side chat with a slide animation, without resizing video. */
 const chatNode = UglifyJS.parse(fs.readFileSync('app/specific/PlayEtc.js', 'utf8'));
 const remoteOpenChatNode = chatNode.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Play_RemoteOpenChat');
 assert.ok(remoteOpenChatNode, 'Play_RemoteOpenChat exists');
-vm.runInContext(remoteOpenChatNode.print_to_string(), s);
-let nativeLayoutChanges = 0,
-    remoteChatShows = 0;
+const chatClasses = new Set();
 const chatContainer = {
-    hidden: false,
+    offsetWidth: 300,
     classList: {
-        contains(name) { return name === 'hide' ? chatContainer.hidden : false; },
-        remove(name) { if (name === 'hide') chatContainer.hidden = false; }
+        contains(name) { return chatClasses.has(name); },
+        add(name) { chatClasses.add(name); },
+        remove(name) { chatClasses.delete(name); }
     }
 };
+let nativeLayoutChanges = 0,
+    remoteChatShows = 0,
+    remoteChatHides = 0,
+    pendingChatHide = null;
 Object.assign(s, {
     Play_chat_container: chatContainer,
-    Play_showChat: () => { remoteChatShows++; chatContainer.hidden = false; },
+    Play_showChat: () => { remoteChatShows++; chatClasses.delete('hide'); },
+    Play_hideChat: () => { remoteChatHides++; chatClasses.add('hide'); },
     Play_SetFullScreen: () => { nativeLayoutChanges++; },
-    Play_SetChatSideBySide: () => { nativeLayoutChanges++; }
+    Play_SetChatSideBySide: () => { nativeLayoutChanges++; },
+    clearTimeout: () => {},
+    setTimeout: callback => { pendingChatHide = callback; return 1; }
 });
+vm.runInContext(remoteOpenChatNode.print_to_string(), s);
 s.Play_RemoteOpenChat();
-check(remoteChatShows === 0 && nativeLayoutChanges === 0, 'RIGHT leaves an already visible side chat and native video layout untouched');
-chatContainer.hidden = true;
+check(remoteChatShows === 1 && chatClasses.has('remote_chat_slide') && !chatClasses.has('remote_chat_closed'), 'RIGHT slides a hidden chat into view');
 s.Play_RemoteOpenChat();
-check(remoteChatShows === 1 && nativeLayoutChanges === 0, 'RIGHT reveals a hidden chat without rebuilding the video layout');
+check(chatClasses.has('remote_chat_closed'), 'second RIGHT starts sliding the chat out');
+const closeAnimation = pendingChatHide;
+s.Play_RemoteOpenChat();
+check(!chatClasses.has('remote_chat_closed') && remoteChatShows === 2, 'RIGHT during closing reverses the animation and reopens chat');
+closeAnimation();
+check(!chatClasses.has('hide') && remoteChatHides === 0, 'stale close timer cannot hide a chat that was reopened');
+check(nativeLayoutChanges === 0, 'chat toggle never rebuilds or resizes the native video layout');
 
 /* Exercise the actual player action path, not only document-level key delivery. */
 let chatShowCalls = 0,
