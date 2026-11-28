@@ -969,6 +969,9 @@ function UserLiveFeedobj_SetBottomText(pos) {
 }
 
 function UserLiveFeedobj_CreateSideFeed(id, data) {
+    var streamNumber = id + 1;
+    if (streamNumber < 10) streamNumber = '0' + streamNumber;
+
     return (
         '<div id="' +
         UserLiveFeed_side_ids[3] +
@@ -976,7 +979,9 @@ function UserLiveFeedobj_CreateSideFeed(id, data) {
         '" class="side_panel_feed"><div id="' +
         UserLiveFeed_side_ids[0] +
         id +
-        '" class="side_panel_div"><div id="' +
+        '" class="side_panel_div"><span class="side_panel_feed_number">' +
+        streamNumber +
+        '</span><div id="' +
         UserLiveFeed_side_ids[2] +
         id +
         '" style="width: 100%;"><div id="' +
