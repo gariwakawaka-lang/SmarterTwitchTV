@@ -33038,6 +33038,46 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         return true;
     }
 
+    /* Capture live-player D-pad input before focused chat elements can consume it. */
+    var Play_RemoteDpadCaptureInstalled = false;
+
+    function Play_RemoteDpadCapture(e) {
+        if (
+            !Play_isOn ||
+            !Main_isScene2DocVisible() ||
+            !Play_isFullScreen ||
+            PlayVod_isOn ||
+            PlayClip_isOn ||
+            Play_isPanelShowing() ||
+            UserLiveFeed_isPreviewShowing() ||
+            Play_isEndDialogVisible() ||
+            Play_MultiDialogVisible() ||
+            Play_MultiEnable ||
+            PlayExtra_PicturePicture ||
+            (typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames && PlayerUI_State.frames.length)
+        )
+            return;
+
+        var handled = false;
+        if (e.keyCode === KEY_LEFT) {
+            PlayerUI_Channels();
+            handled = true;
+        } else if (e.keyCode === KEY_RIGHT) {
+            Play_controls[Play_controlsChat].enterKey(1);
+            handled = true;
+        } else if (e.keyCode === KEY_UP) {
+            handled = Play_RemoteSwitchLiveStream(1);
+        } else if (e.keyCode === KEY_DOWN) {
+            handled = Play_RemoteSwitchLiveStream(-1);
+        }
+
+        if (handled) {
+            if (e.preventDefault) e.preventDefault();
+            if (e.stopPropagation) e.stopPropagation();
+            if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+        }
+    }
+
     function Play_handleKeyDown(e) {
         if (e.keyCode === KEY_DOWN && Play_isPanelShowing() && !PlayVod_PanelY && !UserLiveFeed_isPreviewShowing()) {
             PlayerUI_Show(1);
@@ -35937,6 +35977,11 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     var seek_previews_carousel_offset = [-3, -2, -1, 0, 1, 2, 3];
 
     function Play_PreStart() {
+        if (!Play_RemoteDpadCaptureInstalled && Main_body && Main_body.addEventListener) {
+            Main_body.addEventListener('keydown', Play_RemoteDpadCapture, true);
+            Play_RemoteDpadCaptureInstalled = true;
+        }
+
         Play_SetUserHeader();
 
         Play_seek_previews_holder = Main_getElementById('seek_previews_holder');
