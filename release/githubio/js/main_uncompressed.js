@@ -8450,8 +8450,14 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 28 2026',
-        WebTag: 786, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 787, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 787)',
+                changes: [
+                    'Fix: keep the live-player D-pad available when chat is not in full-screen layout, and let active UIFocus overlays receive their own remote input'
+                ]
+            },
             {
                 title: 'November 29 2026 (Web 786)',
                 changes: ['Fix: prioritize live-player D-pad actions over the legacy preview-thumbnail arrow navigation']
@@ -33075,6 +33081,10 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         isArrow = keyCode === KEY_LEFT || keyCode === KEY_RIGHT || keyCode === KEY_UP || keyCode === KEY_DOWN;
 
+        // Let modal/player UI focus owners receive input through the normal UIFocus
+        // listener. A document capture handler must never jump ahead of that owner.
+        if (typeof UIFocus_Stack !== 'undefined' && UIFocus_Stack.length) return;
+
         // The side panel owns navigation while it is visible. Dispatch exactly once
         // here because this capture listener runs before the panel's normal listener.
         if (sidePanelShowing && (isArrow || keyCode === KEY_ENTER)) {
@@ -33106,7 +33116,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             typeof Play_isFullScreen !== 'undefined' &&
             !PlayVod_isOn &&
             !PlayClip_isOn &&
-            Play_isFullScreen &&
             !Play_isEndDialogVisible() &&
             !Play_MultiDialogVisible() &&
             !Play_MultiEnable &&
