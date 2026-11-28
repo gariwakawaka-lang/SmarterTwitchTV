@@ -393,6 +393,7 @@ let thumbHidden = false,
     thumbDetailsUpdated = false;
 Object.assign(s, {
     Sidepannel_PlayerMode: true,
+    Sidepannel_PreviewSelectionGeneration: 0,
     Sidepannel_ThumbDoc: {},
     Sidepannel_isShowingUserLive: () => true,
     Main_isStopped: false,
