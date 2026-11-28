@@ -1746,11 +1746,12 @@ function Play_RemoteDpadCapture(e) {
     // the frames guard below and in Play_handleKeyDown.
     if (typeof UIFocus_Stack !== 'undefined' && UIFocus_Stack.length) {
         var focusOwner = UIFocus_Stack[UIFocus_Stack.length - 1];
-        if (
-            !focusOwner ||
-            focusOwner.id !== 'player' ||
-            (typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames && PlayerUI_State.frames.length)
-        ) return;
+        // A suspended owner (commonly the navigation shell underneath playback)
+        // does not own player input. Only an active overlay may intercept keys.
+        if (focusOwner && !focusOwner.suspended) {
+            if (focusOwner.id !== 'player') return;
+            if (typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames && PlayerUI_State.frames.length) return;
+        }
     }
 
     // The side panel owns navigation while it is visible. Dispatch exactly once
