@@ -299,6 +299,13 @@ function Sidepannel_ThumbInfoUpdate(obj, checkResult) {
 }
 
 function Sidepannel_UpdateThumb() {
+    // In player mode keep the right side of the video visible; the large browse-scene
+    // preview card would cover the playing picture and chat when the feed is overlaid.
+    if (Sidepannel_PlayerMode) {
+        Main_AddClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
+        return;
+    }
+
     Sidepannel_UpdateThumbDiv();
 
     if (Sidepannel_isShowingUserLive()) {

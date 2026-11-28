@@ -315,4 +315,19 @@ check(
     'original feed layout styles are restored'
 );
 
+/* Player overlay shows only the vertical stream list; hide the browse-scene preview card. */
+const updateThumbNode = sideAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_UpdateThumb');
+assert.ok(updateThumbNode, 'Sidepannel_UpdateThumb exists in production source');
+let thumbHidden = false,
+    thumbDetailsUpdated = false;
+Object.assign(s, {
+    Sidepannel_PlayerMode: true,
+    Sidepannel_ThumbDoc: {},
+    Main_AddClassWithEle: (element, className) => { if (element === s.Sidepannel_ThumbDoc && className === 'opacity_zero') thumbHidden = true; },
+    Sidepannel_UpdateThumbDiv: () => { thumbDetailsUpdated = true; }
+});
+vm.runInContext(updateThumbNode.print_to_string(), s);
+s.Sidepannel_UpdateThumb();
+check(thumbHidden && !thumbDetailsUpdated, 'player mode hides the large preview card and leaves video/chat unobstructed');
+
 console.log(checks + ' remote input checks passed');

@@ -24,8 +24,15 @@ var version = {
     publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
     WebVersion: 'November 29 2026',
-    WebTag: 794, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 795, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 29 2026 (Web 795)',
+            changes: [
+                'Player: when the live-feed list is opened over video, hide the large browse-scene preview card so the vertical stream list stays on the left while video and chat remain visible on the right',
+                'Tests: verify that the player-mode side panel hides the browse-scene preview card'
+            ]
+        },
         {
             title: 'November 29 2026 (Web 794)',
             changes: [
