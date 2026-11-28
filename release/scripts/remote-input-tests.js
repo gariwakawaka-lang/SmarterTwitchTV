@@ -114,6 +114,7 @@ function productionFunction(name) {
     assert.ok(node, name + ' exists in production source');
     return node.print_to_string();
 }
+s.Play_RemoteDpadDebugReport = () => {}; // UI reporting is tested on-device; this test isolates routing.
 vm.runInContext(productionFunction('Play_RemoteDpadCapture') + ';' + productionFunction('Play_RemoteSwitchLiveStream'), s);
 Object.assign(s, {
     KEY_LEFT: 37, KEY_RIGHT: 39, KEY_UP: 38, KEY_DOWN: 40, KEY_ENTER: 13,
