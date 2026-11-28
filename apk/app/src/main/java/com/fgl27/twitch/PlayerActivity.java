@@ -192,6 +192,8 @@ public class PlayerActivity extends Activity {
     private String VideoQualityResult = null;
     private String getVideoStatusResult = null;
     private String PreviewPlayerPlaylist;
+    private boolean PreviewFirstFrameRendered;
+    private Runnable PendingPreviewHandoff;
     private float conSpeedAVG = 0f;
     private float NetActivityAVG = 0f;
     private long NetCounter = 0L;
@@ -782,6 +784,8 @@ public class PlayerActivity extends Activity {
     }
 
     private void Clear_PreviewPlayer() {
+        PendingPreviewHandoff = null;
+        PreviewFirstFrameRendered = false;
         if (BuildConfig.DEBUG) {
             Log.i(TAG, "Clear_PreviewPlayer");
         }
@@ -3052,66 +3056,76 @@ public class PlayerActivity extends Activity {
         @JavascriptInterface
         public void ReuseFeedPlayer(String uri, String mainPlaylistString, int Type, long ResumePosition, int PlayerObjPosition) {
             runOnUiThread(() -> {
-                //Make sure callbacks are removed before
-                if (PlayerObj[4].player != null) {
-                    PlayerObj[4].CheckHandler.removeCallbacksAndMessages(null);
-                    PlayerObj[4].player.setPlayWhenReady(false);
-                    PlayerObj[4].playerView.setLayoutParams(HideLayout);
+                // Keep the current stream playing until the side-panel preview has rendered its first frame.
+                boolean canReusePreview = CanReUsePlayer(mainPlaylistString, MultiStreamEnable ? 1 : PlayerObjPosition);
+                if (canReusePreview && !PreviewFirstFrameRendered) {
+                    PendingPreviewHandoff = () -> ReuseFeedPlayerNow(uri, mainPlaylistString, Type, ResumePosition, PlayerObjPosition);
+                    return;
                 }
 
-                //Make sure the listener is removed also from the player that will be released
-                if (PlayerObj[PlayerObjPosition].player != null) {
-                    PlayerObj[PlayerObjPosition].CheckHandler.removeCallbacksAndMessages(null);
-                    PlayerObj[PlayerObjPosition].player.setPlayWhenReady(false);
-                }
+                ReuseFeedPlayerNow(uri, mainPlaylistString, Type, ResumePosition, PlayerObjPosition);
+            });
+        }
 
-                if (!MultiStreamEnable && PlayerObjPosition == 1) {
-                    PicturePicture = true;
-                    //Call this always before starting the players
-                    ResetPPView();
-                }
+        private void ReuseFeedPlayerNow(String uri, String mainPlaylistString, int Type, long ResumePosition, int PlayerObjPosition) {
+            //Make sure callbacks are removed before
+            if (PlayerObj[4].player != null) {
+                PlayerObj[4].CheckHandler.removeCallbacksAndMessages(null);
+                PlayerObj[4].player.setPlayWhenReady(false);
+                PlayerObj[4].playerView.setLayoutParams(HideLayout);
+            }
 
-                // Minor delay to make sure there is no visual glitches
-                // that can happen when using setPlayer on active players
-                // this also may help to prevent slowend devices lag
-                // as all players are on a paused state before doing the changes
-                MainThreadHandler.postDelayed(
-                    () -> {
-                        boolean mReUsePlayer = CanReUsePlayer(mainPlaylistString, MultiStreamEnable ? 1 : PlayerObjPosition);
+            //Make sure the listener is removed also from the player that will be released
+            if (PlayerObj[PlayerObjPosition].player != null) {
+                PlayerObj[PlayerObjPosition].CheckHandler.removeCallbacksAndMessages(null);
+                PlayerObj[PlayerObjPosition].player.setPlayWhenReady(false);
+            }
 
-                        Set_PlayerObj(
-                            false,
+            if (!MultiStreamEnable && PlayerObjPosition == 1) {
+                PicturePicture = true;
+                //Call this always before starting the players
+                ResetPPView();
+            }
+
+            // Minor delay to make sure there is no visual glitches
+            // that can happen when using setPlayer on active players
+            // this also may help to prevent slowend devices lag
+            MainThreadHandler.postDelayed(
+                () -> {
+                    boolean mReUsePlayer = CanReUsePlayer(mainPlaylistString, MultiStreamEnable ? 1 : PlayerObjPosition);
+
+                    Set_PlayerObj(
+                        false,
+                        Type,
+                        ResumePosition,
+                        MultiStreamEnable ? 1 : PlayerObjPosition, // always 0 or 1... so safe to use position
+                        PlayerObjPosition
+                    );
+
+                    if (mReUsePlayer) {
+                        PlayerObjUpdateTrackSelector(4, PlayerObj[PlayerObjPosition].trackSelectorParametersPosition);
+
+                        ReUsePlayer(PlayerObjPosition);
+                    } else {
+                        if (PlayerObj[4].player != null) Clear_PreviewPlayer();
+
+                        PlayerObj[PlayerObjPosition].mediaSources = Tools.buildMediaSource(
+                            Uri.parse(uri),
+                            mWebViewContext,
                             Type,
-                            ResumePosition,
-                            MultiStreamEnable ? 1 : PlayerObjPosition, // always 0 or 1... so safe to use position
-                            PlayerObjPosition
+                            getLowLatency(Type),
+                            speedAdjustment,
+                            mainPlaylistString,
+                            userAgent
                         );
 
-                        if (mReUsePlayer) {
-                            PlayerObjUpdateTrackSelector(4, PlayerObj[PlayerObjPosition].trackSelectorParametersPosition);
+                        SetupPlayer(PlayerObjPosition);
+                    }
 
-                            ReUsePlayer(PlayerObjPosition);
-                        } else {
-                            if (PlayerObj[4].player != null) Clear_PreviewPlayer();
-
-                            PlayerObj[PlayerObjPosition].mediaSources = Tools.buildMediaSource(
-                                Uri.parse(uri),
-                                mWebViewContext,
-                                Type,
-                                getLowLatency(Type),
-                                speedAdjustment,
-                                mainPlaylistString,
-                                userAgent
-                            );
-
-                            SetupPlayer(PlayerObjPosition);
-                        }
-
-                        PreviewPlayerPlaylist = null;
-                    },
-                    50
-                );
-            });
+                    PreviewPlayerPlaylist = null;
+                },
+                50
+            );
         }
 
         @JavascriptInterface
@@ -3348,6 +3362,7 @@ public class PlayerActivity extends Activity {
                 }
 
                 PreviewPlayerPlaylist = mainPlaylistString;
+                PreviewFirstFrameRendered = false;
                 int Type = isVod ? 2 : 1;
                 PlayerObj[4].mediaSources = Tools.buildMediaSource(
                     Uri.parse(uri),
@@ -4039,7 +4054,12 @@ public class PlayerActivity extends Activity {
         @Override
         public void onRenderedFirstFrame() {
             if (position == 4 && PlayerObj[position].playerView != null) {
+                PreviewFirstFrameRendered = true;
                 PlayerObj[position].playerView.animate().alpha(1f).setDuration(180).start();
+
+                Runnable handoff = PendingPreviewHandoff;
+                PendingPreviewHandoff = null;
+                if (handoff != null) handoff.run();
             }
         }
 
