@@ -1943,6 +1943,18 @@
                 background-color: #0b0a0e;
             }
 
+            /* Remote RIGHT chat drawer: animate without changing native video sizing. */
+            .chat_container.remote_chat_slide {
+                transition: transform 280ms ease, opacity 280ms ease;
+                will-change: transform, opacity;
+            }
+
+            .chat_container.remote_chat_slide.remote_chat_closed {
+                transform: translateX(110%);
+                opacity: 0;
+                pointer-events: none;
+            }
+
             .chat_container_name,
             .chat_container1_name {
                 z-index: 2;
