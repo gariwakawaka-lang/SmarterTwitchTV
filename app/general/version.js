@@ -24,8 +24,14 @@ var version = {
     publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
     WebVersion: 'November 28 2026',
-    WebTag: 787, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 788, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 29 2026 (Web 788)',
+            changes: [
+                'Fix: open a remotely selected live stream even when its thumbnail is outside the virtualized feed DOM; guard the optional history-card update'
+            ]
+        },
         {
             title: 'November 29 2026 (Web 787)',
             changes: [
