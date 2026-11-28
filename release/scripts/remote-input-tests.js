@@ -199,6 +199,8 @@ check(sidePanelStarts === 1, 'Left opens the player feed panel');
 s.Play_handleKeyDown({keyCode: 38});
 s.Play_handleKeyDown({keyCode: 40});
 check(streamDirections.join(',') === '1,-1', 'Up advances and Down goes to the previous live stream');
+// Restore the real production switcher before the feed-selection integration checks below.
+vm.runInContext(productionFunction('Play_RemoteSwitchLiveStream'), s);
 
 /* Live channel switching searches the feed that actually contains the playing channel,
  * rather than assuming every signed-in viewer is watching from Following. */
