@@ -1741,6 +1741,10 @@ function Play_RemoteDpadCapture(e) {
     isArrow = keyCode === KEY_LEFT || keyCode === KEY_RIGHT ||
         keyCode === KEY_UP || keyCode === KEY_DOWN;
 
+    // Let modal/player UI focus owners receive input through the normal UIFocus
+    // listener. A document capture handler must never jump ahead of that owner.
+    if (typeof UIFocus_Stack !== 'undefined' && UIFocus_Stack.length) return;
+
     // The side panel owns navigation while it is visible. Dispatch exactly once
     // here because this capture listener runs before the panel's normal listener.
     if (sidePanelShowing && (isArrow || keyCode === KEY_ENTER)) {
@@ -1772,7 +1776,6 @@ function Play_handleKeyDown(e) {
         typeof Play_isFullScreen !== 'undefined' &&
         !PlayVod_isOn &&
         !PlayClip_isOn &&
-        Play_isFullScreen &&
         !Play_isEndDialogVisible() &&
         !Play_MultiDialogVisible() &&
         !Play_MultiEnable &&
