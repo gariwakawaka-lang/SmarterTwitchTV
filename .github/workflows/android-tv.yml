@@ -1,0 +1,63 @@
+name: Build Android TV APK
+
+on:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: build-android-tv
+    cancel-in-progress: false
+
+env:
+    MEDIA_REPO: https://github.com/fgl27/media
+    MEDIA_REF: 4d0e6705a28d55c82787ed4c2870dd3efa8b5749
+    BUILD_TOOLS: 35.0.0
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+
+            - name: Install web build dependencies
+              run: |
+                  npm install --no-audit --no-fund
+                  for t in chat-multi chat-optimization player-ui grid-window navigation raid remote-input search-navigation ui-focus update following phonechat-collector phonechat; do
+                      node "release/scripts/${t}-tests.js"
+                  done
+                  node release/scripts/maker.js jsh
+
+            - uses: actions/setup-java@v4
+              with:
+                  distribution: temurin
+                  java-version: 21
+
+            - uses: android-actions/setup-android@v3
+              with:
+                  packages: platform-tools
+
+            - name: Install Android SDK packages and media dependency
+              run: |
+                  sdkmanager "platforms;android-35" "build-tools;${BUILD_TOOLS}"
+                  git clone "$MEDIA_REPO" "$GITHUB_WORKSPACE/../media"
+                  git -C "$GITHUB_WORKSPACE/../media" checkout --quiet "$MEDIA_REF"
+
+            - name: Build Android TV debug APK
+              working-directory: apk
+              run: |
+                  chmod +x gradlew
+                  ./gradlew assembleDebug --no-daemon
+
+            - name: Upload APK
+              uses: actions/upload-artifact@v4
+              with:
+                  name: SmarterPurpleTV-AndroidTV-debug
+                  path: apk/app/build/outputs/apk/debug/app-debug.apk
+                  if-no-files-found: error
+                  retention-days: 14
