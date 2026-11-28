@@ -1,22 +1,24 @@
-name: Build Android TV APK
+name: Build and publish Android TV APK
 
 on:
     workflow_dispatch:
     push:
         branches: [master]
         paths:
-            - 'apk/app/src/main/java/com/fgl27/twitch/Constants.java'
+            - 'apk/**'
+            - 'app/general/version.js'
+            - 'app/specific/Main.js'
             - '.github/workflows/android-tv.yml'
 
 permissions:
-    contents: read
+    contents: write
 
 concurrency:
     group: build-android-tv
     cancel-in-progress: false
 
 env:
-    MEDIA_REPO: https://github.com/fgl27/media
+    MEDIA_REPO: https://github.com/LordBoos/media
     MEDIA_REF: 4d0e6705a28d55c82787ed4c2870dd3efa8b5749
     BUILD_TOOLS: 35.0.0
 
@@ -36,7 +38,9 @@ jobs:
                   for t in chat-multi chat-optimization player-ui grid-window navigation raid remote-input search-navigation ui-focus update following phonechat-collector phonechat; do
                       node "release/scripts/${t}-tests.js"
                   done
+                  node release/scripts/update-tests.js
                   node release/scripts/maker.js jsh
+                  node release/scripts/maker.js
 
             - uses: actions/setup-java@v4
               with:
@@ -53,16 +57,47 @@ jobs:
                   git clone "$MEDIA_REPO" "$GITHUB_WORKSPACE/../media"
                   git -C "$GITHUB_WORKSPACE/../media" checkout --quiet "$MEDIA_REF"
 
-            - name: Build Android TV debug APK
+            - name: Prepare release signing key
+              env:
+                  ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+              run: |
+                  test -n "$ANDROID_KEYSTORE_BASE64" || { echo "Missing ANDROID_KEYSTORE_BASE64 repository secret"; exit 1; }
+                  echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+                  echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+            - name: Build signed Android TV release APK
               working-directory: apk
+              env:
+                  ANDROID_KEYSTORE_PATH: ${{ env.ANDROID_KEYSTORE_PATH }}
+                  ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+                  ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+                  ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
               run: |
                   chmod +x gradlew
-                  ./gradlew assembleDebug --no-daemon
+                  ./gradlew assembleRelease --no-daemon
 
-            - name: Upload APK
+            - name: Set release metadata
+              id: release
+              run: |
+                  VERSION_CODE=$(grep -o 'publishVersionCode[[:space:]]*:[[:space:]]*[0-9]*' apk/versions.gradle | grep -o '[0-9]*' | tail -1)
+                  echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+                  echo "tag=android-tv-v$VERSION_CODE" >> "$GITHUB_OUTPUT"
+                  echo "name=SmarterPurpleTV 3.0.$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
+            - name: Publish APK release
+              uses: softprops/action-gh-release@v2
+              with:
+                  tag_name: ${{ steps.release.outputs.tag }}
+                  name: ${{ steps.release.outputs.name }}
+                  files: apk/app/build/outputs/apk/release/app-release.apk
+                  overwrite_files: true
+                  make_latest: true
+                  fail_on_unmatched_files: true
+
+            - name: Upload APK build artifact
               uses: actions/upload-artifact@v4
               with:
-                  name: SmarterPurpleTV-AndroidTV-debug
-                  path: apk/app/build/outputs/apk/debug/app-debug.apk
+                  name: SmarterPurpleTV-AndroidTV-release
+                  path: apk/app/build/outputs/apk/release/app-release.apk
                   if-no-files-found: error
-                  retention-days: 14
+                  retention-days: 30
