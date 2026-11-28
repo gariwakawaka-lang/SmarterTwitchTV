@@ -8450,8 +8450,14 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 28 2026',
-        WebTag: 789, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 790, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 790)',
+                changes: [
+                    'Fix: allow live-player D-pad input when the underlying navigation focus owner is suspended; only active overlays retain keyboard ownership'
+                ]
+            },
             {
                 title: 'November 29 2026 (Web 789)',
                 changes: [
@@ -33103,12 +33109,12 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         // the frames guard below and in Play_handleKeyDown.
         if (typeof UIFocus_Stack !== 'undefined' && UIFocus_Stack.length) {
             var focusOwner = UIFocus_Stack[UIFocus_Stack.length - 1];
-            if (
-                !focusOwner ||
-                focusOwner.id !== 'player' ||
-                (typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames && PlayerUI_State.frames.length)
-            )
-                return;
+            // A suspended owner (commonly the navigation shell underneath playback)
+            // does not own player input. Only an active overlay may intercept keys.
+            if (focusOwner && !focusOwner.suspended) {
+                if (focusOwner.id !== 'player') return;
+                if (typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames && PlayerUI_State.frames.length) return;
+            }
         }
 
         // The side panel owns navigation while it is visible. Dispatch exactly once
