@@ -1911,6 +1911,27 @@ function Play_RemoteDpadCapture(e) {
 
     if (isArrow) Play_RemoteDpadDebugReport(keyCode, e.target, route, error || 'not routed: player is inactive or scene2 is hidden');
 }
+/* Re-apply the real chat UI on remote RIGHT even when its old visibility flag is stale. */
+function Play_RemoteOpenChat() {
+    if (!Play_chat_container) return false;
+
+    // Position 0 is the right-hand chat column for both compact and full-height layouts.
+    Play_ChatPositions = 0;
+
+    if (typeof Play_showChat === 'function') {
+        Play_showChat();
+    } else {
+        if (typeof Play_ChatPosition === 'function') Play_ChatPosition();
+        Play_chat_container.classList.remove('hide');
+    }
+
+    // Keep chat above the video surface; the layout remains inside the player scene.
+    Play_chat_container.style.zIndex = '8';
+    Play_chat_container.style.pointerEvents = 'auto';
+
+    return true;
+}
+
 function Play_handleKeyDown(e) {
     // In the normal live player, remote arrows take priority over the transient channel-info overlay.
     if (
@@ -1931,9 +1952,9 @@ function Play_handleKeyDown(e) {
             return;
         }
         if (e.keyCode === KEY_RIGHT) {
-            if (!Play_isChatShown()) {
-                Play_showChat();
-            }
+            // Do not trust Play_isChatShown() here: it only checks the "hide" class,
+            // which can remain stale while the chat position or stacking is wrong.
+            Play_RemoteOpenChat();
             return;
         }
         if (e.keyCode === KEY_UP && Play_RemoteSwitchLiveStream(1)) return;
