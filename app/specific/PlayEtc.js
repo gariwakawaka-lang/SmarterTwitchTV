@@ -1693,6 +1693,36 @@ function Play_handleKeyUpEndClear() {
     Main_addEventListener('keydown', Play_EndUpclearCalback);
 }
 
+/* D-pad channel switching for the ordinary live player. Keep this out of VOD,
+ * clips, preview feeds, dialogs, PiP and multistream so their own controls survive. */
+function Play_RemoteSwitchLiveStream(direction) {
+    var pos = AddUser_UserIsSet() ? UserLiveFeedobj_UserLivePos : UserLiveFeedobj_LivePos,
+        data = UserLiveFeed_DataObj[pos] || [],
+        currentId = Play_data.data && Play_data.data[14],
+        index = -1,
+        i;
+
+    if (!data.length || !currentId) return false;
+    for (i = 0; i < data.length; i++) {
+        if (String(data[i][14]) === String(currentId)) {
+            index = i;
+            break;
+        }
+    }
+    if (index < 0 || data.length < 2) return false;
+
+    index += direction;
+    if (index < 0) index = data.length - 1;
+    else if (index >= data.length) index = 0;
+
+    UserLiveFeed_FeedPosX = pos;
+    UserLiveFeed_FeedPosY[pos] = index;
+    Main_values.UserLiveFeed_LastPositionId[pos] = data[index][14];
+    Main_values.UserLiveFeed_LastPosition[pos] = index;
+    Play_OpenLiveFeed();
+    return true;
+}
+
 function Play_handleKeyDown(e) {
     if (e.keyCode === KEY_DOWN && Play_isPanelShowing() && !PlayVod_PanelY && !UserLiveFeed_isPreviewShowing()) {
         PlayerUI_Show(1);
@@ -1705,6 +1735,32 @@ function Play_handleKeyDown(e) {
     }
 
     Play_screeOn();
+
+    // In the normal live player: Left = channel rail, Right = chat,
+    // Up/Down = next/previous live channel. Other modes keep their own controls.
+    if (
+        Play_isOn &&
+        !PlayVod_isOn &&
+        !PlayClip_isOn &&
+        Play_isFullScreen &&
+        !Play_isPanelShowing() &&
+        !UserLiveFeed_isPreviewShowing() &&
+        !Play_isEndDialogVisible() &&
+        !Play_MultiDialogVisible() &&
+        !Play_MultiEnable &&
+        !PlayExtra_PicturePicture
+    ) {
+        if (e.keyCode === KEY_LEFT) {
+            PlayerUI_Channels();
+            return;
+        }
+        if (e.keyCode === KEY_RIGHT) {
+            Play_controls[Play_controlsChat].enterKey(1);
+            return;
+        }
+        if (e.keyCode === KEY_UP && Play_RemoteSwitchLiveStream(1)) return;
+        if (e.keyCode === KEY_DOWN && Play_RemoteSwitchLiveStream(-1)) return;
+    }
 
     switch (e.keyCode) {
         case KEY_LEFT:
