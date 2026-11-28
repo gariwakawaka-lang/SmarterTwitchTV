@@ -221,7 +221,11 @@ Object.assign(s, {
     Play_chat_container: {
         className: 'chat_container',
         style: {},
-        classList: {contains(name) { return false; }, remove(name) { this.removed = name; }}
+        classList: {
+            contains(name) { return false; },
+            add(name) { this.added = name; },
+            remove(name) { this.removed = name; }
+        }
     },
     Play_ChatPositions: 5,
     Play_isFullScreen: true,
