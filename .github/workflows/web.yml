@@ -11,6 +11,8 @@ on:
 
 permissions:
     contents: write
+    pages: write
+    id-token: write
 
 concurrency:
     group: build-web
@@ -49,3 +51,20 @@ jobs:
                       git commit -m "Build web app for Web 778"
                       git push
                   fi
+
+            - name: Configure GitHub Pages
+              uses: actions/configure-pages@v5
+
+            - name: Prepare Pages artifact
+              run: |
+                  mkdir -p site
+                  cp -R release site/release
+
+            - name: Upload Pages artifact
+              uses: actions/upload-pages-artifact@v3
+              with:
+                  path: site
+
+            - name: Deploy GitHub Pages
+              id: deployment
+              uses: actions/deploy-pages@v4
