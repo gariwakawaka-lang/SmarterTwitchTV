@@ -1521,8 +1521,10 @@ function Main_ThumbOpenIsNull(id, thumbnail) {
     return Main_getElementById(thumbnail + id) === null;
 }
 
-function Main_OpenLiveStream(data, id, idsArray, handleKeyDownFunction, checkHistory) {
-    if (Main_ThumbOpenIsNull(id, idsArray[0])) return;
+function Main_OpenLiveStream(data, id, idsArray, handleKeyDownFunction, checkHistory, skipThumbnailCheck) {
+    // Remote channel switching can target an item outside the feed's rendered
+    // window. Opening a live stream must not depend on its thumbnail being in the DOM.
+    if (!skipThumbnailCheck && Main_ThumbOpenIsNull(id, idsArray[0])) return;
     var isHosting = false;
 
     Main_clearAllPlayerEvents();
@@ -1600,8 +1602,10 @@ function Main_CheckBroadcastIDStartSucess(response) {
     historyPos.forceVod = true;
 
     var doc = Main_getElementById(Main_CheckBroadcastIDoc);
-    doc.childNodes[0].classList.add('hideimp');
-    doc.childNodes[2].classList.remove('hideimp');
+    if (doc && doc.childNodes && doc.childNodes.length > 2) {
+        doc.childNodes[0].classList.add('hideimp');
+        doc.childNodes[2].classList.remove('hideimp');
+    }
 
     Main_OPenAsVod(historyPos);
 }
