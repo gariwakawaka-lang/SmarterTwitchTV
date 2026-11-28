@@ -1822,22 +1822,40 @@ function Play_RemoteDpadCapture(e) {
         if (e.stopImmediatePropagation) e.stopImmediatePropagation();
     }
 }
-/* Re-apply the real chat UI on remote RIGHT even when its old visibility flag is stale. */
+/* RIGHT toggles the existing side chat with a short slide animation.
+ * It deliberately does not rebuild or resize the native video layout. */
 function Play_RemoteOpenChat() {
     if (!Play_chat_container) return false;
 
-    // The stream may already have opened with its chat in the side column.
-    // RIGHT must be idempotent: do not rebuild the native video/chat layout,
-    // which can resize the video surface and leave a black gap on some TVs.
-    if (!Play_chat_container.classList.contains('hide')) return true;
+    var isVisible =
+        !Play_chat_container.classList.contains('hide') &&
+        !Play_chat_container.classList.contains('remote_chat_closed');
 
-    // Reuse the layout selected when playback started; only reveal the chat.
-    if (typeof Play_showChat === 'function') {
-        Play_showChat();
-    } else {
-        Play_chat_container.classList.remove('hide');
+    if (isVisible) {
+        Play_chat_container.classList.add('remote_chat_slide');
+        Play_chat_container.classList.add('remote_chat_closed');
+
+        clearTimeout(Play_chat_container._remoteChatHideTimeout);
+        Play_chat_container._remoteChatHideTimeout = setTimeout(function () {
+            if (Play_chat_container && Play_chat_container.classList.contains('remote_chat_closed')) {
+                if (typeof Play_hideChat === 'function') Play_hideChat();
+                else Play_chat_container.classList.add('hide');
+            }
+        }, 300);
+        return true;
     }
 
+    clearTimeout(Play_chat_container._remoteChatHideTimeout);
+    Play_chat_container.classList.add('remote_chat_slide');
+    Play_chat_container.classList.add('remote_chat_closed');
+
+    // Use the app's normal chat setup, but keep the current video geometry.
+    if (typeof Play_showChat === 'function') Play_showChat();
+    else Play_chat_container.classList.remove('hide');
+
+    // Establish the off-screen starting position before animating into view.
+    void Play_chat_container.offsetWidth;
+    Play_chat_container.classList.remove('remote_chat_closed');
     return true;
 }
 function Play_handleKeyDown(e) {
