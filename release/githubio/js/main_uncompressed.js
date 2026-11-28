@@ -8450,8 +8450,14 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 28 2026',
-        WebTag: 787, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 788, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 788)',
+                changes: [
+                    'Fix: open a remotely selected live stream even when its thumbnail is outside the virtualized feed DOM; guard the optional history-card update'
+                ]
+            },
             {
                 title: 'November 29 2026 (Web 787)',
                 changes: [
@@ -22924,8 +22930,10 @@
         return Main_getElementById(thumbnail + id) === null;
     }
 
-    function Main_OpenLiveStream(data, id, idsArray, handleKeyDownFunction, checkHistory) {
-        if (Main_ThumbOpenIsNull(id, idsArray[0])) return;
+    function Main_OpenLiveStream(data, id, idsArray, handleKeyDownFunction, checkHistory, skipThumbnailCheck) {
+        // Remote channel switching can target an item outside the feed's rendered
+        // window. Opening a live stream must not depend on its thumbnail being in the DOM.
+        if (!skipThumbnailCheck && Main_ThumbOpenIsNull(id, idsArray[0])) return;
         var isHosting = false;
 
         Main_clearAllPlayerEvents();
@@ -23002,8 +23010,10 @@
         historyPos.forceVod = true;
 
         var doc = Main_getElementById(Main_CheckBroadcastIDoc);
-        doc.childNodes[0].classList.add('hideimp');
-        doc.childNodes[2].classList.remove('hideimp');
+        if (doc && doc.childNodes && doc.childNodes.length > 2) {
+            doc.childNodes[0].classList.add('hideimp');
+            doc.childNodes[2].classList.remove('hideimp');
+        }
 
         Main_OPenAsVod(historyPos);
     }
@@ -30046,14 +30056,14 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         if (Play_PreviewId || Play_CheckLiveThumb()) Play_OpenLiveFeed();
     }
 
-    function Play_OpenLiveFeed() {
+    function Play_OpenLiveFeed(skipThumbnailCheck) {
         Play_SavePlayData();
         Main_values.Play_isHost = false;
 
-        Play_OpenFeed(Play_handleKeyDown);
+        Play_OpenFeed(Play_handleKeyDown, skipThumbnailCheck);
     }
 
-    function Play_OpenFeed(keyfun) {
+    function Play_OpenFeed(keyfun, skipThumbnailCheck) {
         if (!Main_IsOn_OSInterface) {
             if (PlayClip_isOn || PlayVod_isOn) {
                 PlayClip_isOn = false;
@@ -30098,19 +30108,20 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             }
 
             UserLiveFeed_Hide(Play_PreviewId);
-            Play_OpenLiveStream(keyfun);
+            Play_OpenLiveStream(keyfun, skipThumbnailCheck);
         }
 
         Play_StopStay();
     }
 
-    function Play_OpenLiveStream(keyfun) {
+    function Play_OpenLiveStream(keyfun, skipThumbnailCheck) {
         Main_OpenLiveStream(
             UserLiveFeed_GetObj(UserLiveFeed_FeedPosX),
             UserLiveFeed_FeedPosX + '_' + UserLiveFeed_FeedPosY[UserLiveFeed_FeedPosX],
             UserLiveFeed_ids,
             keyfun,
-            !UserLiveFeed_CheckVod()
+            !UserLiveFeed_CheckVod(),
+            skipThumbnailCheck
         );
     }
 
@@ -33060,7 +33071,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         UserLiveFeed_FeedPosY[pos] = index;
         Main_values.UserLiveFeed_LastPositionId[pos] = data[index][14];
         Main_values.UserLiveFeed_LastPosition[pos] = index;
-        Play_OpenLiveFeed();
+        Play_OpenLiveFeed(true);
         return true;
     }
 
