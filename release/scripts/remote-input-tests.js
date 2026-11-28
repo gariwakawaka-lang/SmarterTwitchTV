@@ -184,12 +184,12 @@ Object.assign(s, {
 });
 vm.runInContext(remoteOpenChatNode.print_to_string(), s);
 s.Play_RemoteOpenChat();
-check(remoteChatShows === 1 && chatClasses.has('remote_chat_slide') && !chatClasses.has('remote_chat_closed'), 'RIGHT slides a hidden chat into view');
+check(remoteChatShows === 1 && chatClasses.has('remote_chat_slide') && !chatClasses.has('remote_chat_closed'), 'DOWN slides a hidden chat into view');
 s.Play_RemoteOpenChat();
-check(chatClasses.has('remote_chat_closed'), 'second RIGHT starts sliding the chat out');
+check(chatClasses.has('remote_chat_closed'), 'second DOWN starts sliding the chat out');
 const closeAnimation = pendingChatHide;
 s.Play_RemoteOpenChat();
-check(!chatClasses.has('remote_chat_closed') && remoteChatShows === 2, 'RIGHT during closing reverses the animation and reopens chat');
+check(!chatClasses.has('remote_chat_closed') && remoteChatShows === 2, 'DOWN during closing reverses the animation and reopens chat');
 closeAnimation();
 check(!chatClasses.has('hide') && remoteChatHides === 0, 'stale close timer cannot hide a chat that was reopened');
 check(nativeLayoutChanges === 0, 'chat toggle never rebuilds or resizes the native video layout');
@@ -454,5 +454,89 @@ s.Play_PreviewId = 'preview-channel';
 s.Sidepannel_ClosePlayerFeed();
 check(clearedSidePanelPlayers === 1, 'closing a started preview clears its native preview player');
 check(restoredMainStreams === 1, 'closing a started preview reloads the original live stream');
+
+/* Side-by-side layout changes send exactly one native video resize command. */
+const playLayoutAst = UglifyJS.parse(fs.readFileSync('app/specific/PlayEtc.js', 'utf8'));
+function playLayoutFunction(name) {
+    const node = playLayoutAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === name);
+    assert.ok(node, name + ' exists in production source');
+    return node.print_to_string();
+}
+const layoutSandbox = {};
+vm.createContext(layoutSandbox);
+let layoutResizeCalls = 0,
+    sideBySideSkipResize = null,
+    storedChatLayout = 0,
+    restoredChatLayout = 0;
+Object.assign(layoutSandbox, {
+    Play_isFullScreen: false,
+    Play_isFullScreenOld: true,
+    Play_StoreChatFullScreen: () => { storedChatLayout++; },
+    Play_ResStoreChatFullScreen: () => { restoredChatLayout++; },
+    Play_SetChatSideBySide: skip => { sideBySideSkipResize = skip; },
+    Main_IsOn_OSInterface: true,
+    PlayExtra_PicturePicture: false,
+    OSInterface_mupdatesize: () => { layoutResizeCalls++; },
+    OSInterface_mupdatesizePP: () => { layoutResizeCalls++; },
+    Main_setItem: () => {}
+});
+vm.runInContext(playLayoutFunction('Play_SetFullScreen'), layoutSandbox);
+layoutSandbox.Play_SetFullScreen(false);
+check(layoutResizeCalls === 1 && sideBySideSkipResize === true, 'RIGHT side-by-side transition resizes the native video surface exactly once');
+check(storedChatLayout === 1, 'entering side-by-side mode stores the previous chat layout');
+layoutSandbox.Play_isFullScreen = true;
+layoutSandbox.Play_SetFullScreen(true);
+check(layoutResizeCalls === 2 && restoredChatLayout === 1, 'restoring full-screen mode also sends only one native resize command');
+
+/* A new preview request keeps the currently playing preview alive and tags its callback
+ * with the current selection generation so late responses can be ignored. */
+const previewAst = UglifyJS.parse(fs.readFileSync('app/specific/Sidepannel.js', 'utf8'));
+function previewFunction(name) {
+    const node = previewAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === name);
+    assert.ok(node, name + ' exists in production source');
+    return node.print_to_string();
+}
+const previewSandbox = {};
+vm.createContext(previewSandbox);
+let previewRequest = null;
+Object.assign(previewSandbox, {
+    Sidepannel_PreviewSelectionGeneration: 42,
+    Main_IsOn_OSInterface: true,
+    Main_isStopped: false,
+    Sidepannel_ObjNotNull: () => true,
+    Sidepannel_isShowingUserLive: () => true,
+    UserLiveFeedobj_UserLivePos: 0,
+    Sidepannel_PosFeed: 0,
+    UserLiveFeed_DataObj: [[(function () { const row = []; row[14] = 'new-channel'; return row; })()]],
+    PlayHLS_Id: () => 'new-channel',
+    PlayHLS_GetPlayListAsync: (...args) => { previewRequest = args; },
+    Play_PreviewId: 'old-playing-channel',
+    Play_CheckIfIsLiveCleanEnd: () => { throw new Error('preview must not be cleared before the new playlist is ready'); }
+});
+vm.runInContext(previewFunction('Sidepannel_CheckIfIsLive'), previewSandbox);
+previewSandbox.Sidepannel_CheckIfIsLive();
+check(previewSandbox.Play_PreviewId === 'old-playing-channel', 'current preview remains active while the next playlist is loading');
+check(previewRequest && previewRequest[3] === 42, 'playlist request carries the current preview-selection generation');
+vm.runInContext(previewFunction('Sidepannel_CheckIfIsLiveResult'), previewSandbox);
+previewSandbox.Sidepannel_CheckIfIsLiveResult('not-json', 41, 0);
+check(true, 'late preview response from an old selection is ignored before parsing');
+
+/* Side-feed cards receive a stable one-based number in their markup. */
+const feedAst = UglifyJS.parse(fs.readFileSync('app/specific/UserLiveFeedobj.js', 'utf8'));
+const feedNode = feedAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'UserLiveFeedobj_CreateSideFeed');
+assert.ok(feedNode, 'UserLiveFeedobj_CreateSideFeed exists in production source');
+const feedSandbox = {};
+vm.createContext(feedSandbox);
+Object.assign(feedSandbox, {
+    UserLiveFeed_side_ids: ['thumb_', 'img_', 'title_', 'data_', 'hidden_', 'holder_', 'namegame_', 'name_', 'game_', 'views_', 'viewsinner_', 'viewsico_', 'viewscount_'],
+    KickApi_CardIcon: () => '',
+    Main_ReplaceLargeFont: value => value,
+    IMG_404_LOGO: 'logo.png'
+});
+vm.runInContext(feedNode.print_to_string(), feedSandbox);
+const numberedCard = feedSandbox.UserLiveFeedobj_CreateSideFeed(0, ['', 'Streamer', '', 'Game', '10', '', '', '', true, 'logo.png']);
+check(numberedCard.includes('side_panel_feed_number">01</span>'), 'first stream card is numbered 01');
+const tenthCard = feedSandbox.UserLiveFeedobj_CreateSideFeed(9, ['', 'Streamer', '', 'Game', '10', '', '', '', true, 'logo.png']);
+check(tenthCard.includes('side_panel_feed_number">10</span>'), 'tenth stream card is numbered 10');
 
 console.log(checks + ' remote input checks passed');
