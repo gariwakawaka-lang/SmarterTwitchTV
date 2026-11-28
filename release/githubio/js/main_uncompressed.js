@@ -8450,8 +8450,14 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 28 2026',
-        WebTag: 788, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 789, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 789)',
+                changes: [
+                    'Fix: do not let an idle player focus owner swallow live-player D-pad navigation; keep active player controls and navigation overlays in charge'
+                ]
+            },
             {
                 title: 'November 29 2026 (Web 788)',
                 changes: [
@@ -33092,9 +33098,18 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         isArrow = keyCode === KEY_LEFT || keyCode === KEY_RIGHT || keyCode === KEY_UP || keyCode === KEY_DOWN;
 
-        // Let modal/player UI focus owners receive input through the normal UIFocus
-        // listener. A document capture handler must never jump ahead of that owner.
-        if (typeof UIFocus_Stack !== 'undefined' && UIFocus_Stack.length) return;
+        // Preserve navigation/modal ownership, but do not let an idle player-focus
+        // entry swallow live-player D-pad input. The player UI itself is protected by
+        // the frames guard below and in Play_handleKeyDown.
+        if (typeof UIFocus_Stack !== 'undefined' && UIFocus_Stack.length) {
+            var focusOwner = UIFocus_Stack[UIFocus_Stack.length - 1];
+            if (
+                !focusOwner ||
+                focusOwner.id !== 'player' ||
+                (typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames && PlayerUI_State.frames.length)
+            )
+                return;
+        }
 
         // The side panel owns navigation while it is visible. Dispatch exactly once
         // here because this capture listener runs before the panel's normal listener.
