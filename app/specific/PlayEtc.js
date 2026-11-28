@@ -1826,28 +1826,20 @@ function Play_RemoteDpadCapture(e) {
 function Play_RemoteOpenChat() {
     if (!Play_chat_container) return false;
 
-    // A separate chat column requires the non-fullscreen side-by-side player layout.
-    if (Play_isFullScreen) {
-        Play_isFullScreen = false;
-        if (typeof Play_SetFullScreen === 'function') Play_SetFullScreen(false);
-    }
-    Play_ChatPositions = 0;
-    if (typeof Play_SetChatSideBySide === 'function') Play_SetChatSideBySide();
+    // The stream may already have opened with its chat in the side column.
+    // RIGHT must be idempotent: do not rebuild the native video/chat layout,
+    // which can resize the video surface and leave a black gap on some TVs.
+    if (!Play_chat_container.classList.contains('hide')) return true;
 
+    // Reuse the layout selected when playback started; only reveal the chat.
     if (typeof Play_showChat === 'function') {
         Play_showChat();
     } else {
-        if (typeof Play_ChatPosition === 'function') Play_ChatPosition();
         Play_chat_container.classList.remove('hide');
     }
 
-    // Keep chat above the video surface; the layout remains inside the player scene.
-    Play_chat_container.style.zIndex = '8';
-    Play_chat_container.style.pointerEvents = 'auto';
-
     return true;
 }
-
 function Play_handleKeyDown(e) {
     // In the normal live player, remote arrows take priority over the transient channel-info overlay.
     if (
