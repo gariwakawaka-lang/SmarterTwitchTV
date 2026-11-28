@@ -126,7 +126,10 @@ function Sidepannel_isShowingUserLive() {
 }
 
 function Sidepannel_isShowingUserLiveSide() {
-    return !Main_A_includes_B(Sidepannel_SidepannelDoc.className, 'side_panel_hide');
+    return (
+        !Main_A_includes_B(Sidepannel_SidepannelDoc.className, 'side_panel_hide') &&
+        !Main_A_includes_B(Sidepannel_SidepannelDoc.className, 'side_panel_hide_full')
+    );
 }
 
 function Sidepannel_GetObj() {
