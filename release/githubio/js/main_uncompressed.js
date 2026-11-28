@@ -8450,8 +8450,15 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 29 2026',
-        WebTag: 792, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 793, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 793)',
+                changes: [
+                    'Player: pressing Right on the live player now forcibly re-applies the visible chat layout on the right, instead of trusting a stale hidden/visible class; chat position and stacking are restored even when the class already says it is visible',
+                    'Tests: cover the actual Left, Right, Up and Down player actions in addition to low-level remote key routing'
+                ]
+            },
             {
                 title: 'November 29 2026 (Web 792)',
                 changes: [
@@ -33287,6 +33294,27 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         if (isArrow) Play_RemoteDpadDebugReport(keyCode, e.target, route, error || 'not routed: player is inactive or scene2 is hidden');
     }
+    /* Re-apply the real chat UI on remote RIGHT even when its old visibility flag is stale. */
+    function Play_RemoteOpenChat() {
+        if (!Play_chat_container) return false;
+
+        // Position 0 is the right-hand chat column for both compact and full-height layouts.
+        Play_ChatPositions = 0;
+
+        if (typeof Play_showChat === 'function') {
+            Play_showChat();
+        } else {
+            if (typeof Play_ChatPosition === 'function') Play_ChatPosition();
+            Play_chat_container.classList.remove('hide');
+        }
+
+        // Keep chat above the video surface; the layout remains inside the player scene.
+        Play_chat_container.style.zIndex = '8';
+        Play_chat_container.style.pointerEvents = 'auto';
+
+        return true;
+    }
+
     function Play_handleKeyDown(e) {
         // In the normal live player, remote arrows take priority over the transient channel-info overlay.
         if (
@@ -33307,9 +33335,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                 return;
             }
             if (e.keyCode === KEY_RIGHT) {
-                if (!Play_isChatShown()) {
-                    Play_showChat();
-                }
+                // Do not trust Play_isChatShown() here: it only checks the "hide" class,
+                // which can remain stale while the chat position or stacking is wrong.
+                Play_RemoteOpenChat();
                 return;
             }
             if (e.keyCode === KEY_UP && Play_RemoteSwitchLiveStream(1)) return;
