@@ -23,9 +23,15 @@ var version = {
     VersionBase: '3.0',
     publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
-    WebVersion: 'November 28 2026',
-    WebTag: 790, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebVersion: 'November 29 2026',
+    WebTag: 791, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 29 2026 (Web 791)',
+            changes: [
+                'Fix: live-player D-pad routing now follows visible player controls instead of stale focus-stack entries; channel switching searches the feed that actually contains the current stream'
+            ]
+        },
         {
             title: 'November 29 2026 (Web 790)',
             changes: [
