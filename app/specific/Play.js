@@ -332,6 +332,7 @@ var Play_PreviewURL = '';
 var Play_PreviewId = null;
 var Play_PreviewOffset = 0;
 var Play_PreviewResponseText = '';
+var Play_PreviewIsSidePanel = false;
 var Play_PreviewCheckId = 0;
 var Play_PreviewVideoEnded = false;
 
@@ -415,6 +416,7 @@ function Play_CheckIfIsLiveClean(fail_type, errorCode) {
 }
 
 function Play_CheckIfIsLiveCleanEnd() {
+    Play_PreviewIsSidePanel = false;
     Play_PreviewURL = '';
     Play_PreviewId = null;
     Play_PreviewResponseText = '';
@@ -1343,7 +1345,12 @@ function Play_onPlayer() {
     //Main_Log('Play_onPlayer');
 
     if (Main_IsOn_OSInterface && Play_isOn) {
-        if (Play_SkipStartAuto) {
+        if (Play_PreviewIsSidePanel && Play_PreviewId && Play_data.playlist) {
+            // Promote the already-buffered side-panel player instead of fetching and buffering the stream again.
+            OSInterface_ReuseFeedPlayer(Play_PreviewURL, Play_data.playlist, 1, 0, 0);
+            Play_PreviewIsSidePanel = false;
+            Play_SkipStartAuto = false;
+        } else if (Play_SkipStartAuto) {
             OSInterface_FixViewPosition(0, 1);
         } else {
             OSInterface_StartAuto(Play_data.AutoUrl, Play_data.playlist, 1, 0, 0);
