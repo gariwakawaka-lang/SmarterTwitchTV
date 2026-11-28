@@ -156,7 +156,7 @@ s.Play_RemoteDpadCapture(remote);
 check(playerKeys.pop() === 37, 'Android native keycode 21 is normalized to Left');
 s.UIFocus_Clear();
 
-/* Remote RIGHT toggles the side chat with a slide animation, without resizing video. */
+/* Remote DOWN toggles the chat overlay with a slide animation, without resizing video. */
 const chatNode = UglifyJS.parse(fs.readFileSync('app/specific/PlayEtc.js', 'utf8'));
 const remoteOpenChatNode = chatNode.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Play_RemoteOpenChat');
 assert.ok(remoteOpenChatNode, 'Play_RemoteOpenChat exists');
@@ -194,10 +194,12 @@ closeAnimation();
 check(!chatClasses.has('hide') && remoteChatHides === 0, 'stale close timer cannot hide a chat that was reopened');
 check(nativeLayoutChanges === 0, 'chat toggle never rebuilds or resizes the native video layout');
 
-/* Exercise the actual player action path, not only document-level key delivery. */
+/* RIGHT uses the native side-by-side layout; DOWN owns the animated overlay. */
 let chatShowCalls = 0,
     sidePanelStarts = 0,
-    streamDirections = [];
+    streamDirections = [],
+    separateLayoutCalls = 0,
+    overlayCalls = 0;
 Object.assign(s, {
     Play_isOn: true,
     Main_isScene2DocVisible: () => 1,
@@ -221,26 +223,35 @@ Object.assign(s, {
     Play_chat_container: {
         className: 'chat_container',
         style: {},
+        _remoteChatHideTimeout: null,
         classList: {
-            contains(name) { return false; },
-            add(name) { this.added = name; },
-            remove(name) { this.removed = name; }
+            contains() { return false; },
+            add() {},
+            remove() {}
         }
     },
-    Play_ChatPositions: 5,
-    Play_isFullScreen: true,
-    Play_showChat: () => { chatShowCalls++; }
+    Play_SetFullScreen: value => {
+        separateLayoutCalls++;
+        check(value === s.Play_isFullScreen, 'RIGHT applies the selected native chat layout');
+    },
+    Play_RemoteOpenChat: () => { overlayCalls++; },
+    Play_RemoteToggleSeparateChat: function () {
+        s.Play_isFullScreen = !s.Play_isFullScreen;
+        s.Play_SetFullScreen(s.Play_isFullScreen);
+        return true;
+    }
 });
-vm.runInContext(productionFunction('Play_RemoteOpenChat') + ';' + productionFunction('Play_handleKeyDown'), s);
+vm.runInContext(productionFunction('Play_handleKeyDown'), s);
 s.Play_handleKeyDown({keyCode: 39});
-check(chatShowCalls === 0, 'Right leaves the already visible side chat untouched');
-check(s.Play_ChatPositions === 5, 'Right preserves the existing chat position');
-check(s.Play_isFullScreen === true, 'Right does not change the existing player layout');
+check(separateLayoutCalls === 1 && s.Play_isFullScreen === false, 'RIGHT opens the native side-by-side chat layout');
+s.Play_handleKeyDown({keyCode: 39});
+check(separateLayoutCalls === 2 && s.Play_isFullScreen === true, 'second RIGHT restores the previous full-screen layout');
+s.Play_handleKeyDown({keyCode: 40});
+check(overlayCalls === 1, 'DOWN triggers the animated chat overlay');
 s.Play_handleKeyDown({keyCode: 37});
 check(sidePanelStarts === 1, 'Left opens the player feed panel');
 s.Play_handleKeyDown({keyCode: 38});
-s.Play_handleKeyDown({keyCode: 40});
-check(streamDirections.join(',') === '1,-1', 'Up advances and Down goes to the previous live stream');
+check(streamDirections.join(',') === '1', 'Up advances to the next live stream');
 // Restore the real production switcher before the feed-selection integration checks below.
 vm.runInContext(productionFunction('Play_RemoteSwitchLiveStream'), s);
 
