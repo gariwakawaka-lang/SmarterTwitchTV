@@ -967,14 +967,20 @@ function Sidepannel_handleKeyDown(event) {
         case KEY_RETURN:
         case KEY_3:
             if (Sidepannel_PlayerMode) {
-                Sidepannel_ClosePlayerFeed();
+                // Back confirms the stream currently shown in the native preview.
+                Sidepannel_userLiveKeyEnter();
             } else {
                 Sidepannel_Hide();
                 Main_SwitchScreen();
             }
             break;
         case KEY_RIGHT:
-            Sidepannel_userLiveKeyRight();
+            if (Sidepannel_PlayerMode) {
+                // Right is also a direct activation while browsing the player feed.
+                Sidepannel_userLiveKeyEnter();
+            } else {
+                Sidepannel_userLiveKeyRight();
+            }
             break;
         case KEY_2:
         case KEY_LEFT:
