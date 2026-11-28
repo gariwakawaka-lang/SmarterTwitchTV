@@ -1734,6 +1734,7 @@ function Play_RemoteDpadCapture(e) {
         PlayVod_isOn ||
         PlayClip_isOn ||
         Play_isPanelShowing() ||
+        (typeof Sidepannel_isShowingUserLiveSide === 'function' && Sidepannel_isShowingUserLiveSide()) ||
         UserLiveFeed_isPreviewShowing() ||
         Play_isEndDialogVisible() ||
         Play_MultiDialogVisible() ||
@@ -1744,7 +1745,7 @@ function Play_RemoteDpadCapture(e) {
 
     var handled = false;
     if (e.keyCode === KEY_LEFT) {
-        PlayerUI_Channels();
+        if (typeof Sidepannel_Start === 'function') Sidepannel_Start(Play_handleKeyDown, true);
         handled = true;
     } else if (e.keyCode === KEY_RIGHT) {
         Play_controls[Play_controlsChat].enterKey(1);
@@ -1791,7 +1792,7 @@ function Play_handleKeyDown(e) {
         !PlayExtra_PicturePicture
     ) {
         if (e.keyCode === KEY_LEFT) {
-            PlayerUI_Channels();
+            if (typeof Sidepannel_Start === 'function') Sidepannel_Start(Play_handleKeyDown, true);
             return;
         }
         if (e.keyCode === KEY_RIGHT) {
