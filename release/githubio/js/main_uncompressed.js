@@ -8450,8 +8450,16 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 29 2026',
-        WebTag: 793, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 794, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 794)',
+                changes: [
+                    'Player: Left now moves the existing live-feed side panel from the hidden browsing scene into the active video scene, so the stream list is actually visible over the playing video; closing the panel restores the original DOM position and layout',
+                    'Player: removed the temporary on-screen D-pad diagnostic table',
+                    'Tests: verify feed overlay reparenting/restoration and check that the diagnostic overlay is absent from the production player code'
+                ]
+            },
             {
                 title: 'November 29 2026 (Web 793)',
                 changes: [
@@ -33158,86 +33166,13 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         return true;
     }
 
-    /* On-screen D-pad diagnostics. The report is shown only after a remote arrow press. */
-    var Play_RemoteDpadDebugDoc = null;
-    var Play_RemoteDpadDebugTimer = null;
-
-    function Play_RemoteDpadDebugReport(keyCode, target, route, error) {
-        var doc = Main_body && Main_body.ownerDocument,
-            focus =
-                typeof UIFocus_Stack !== 'undefined' && UIFocus_Stack.length
-                    ? UIFocus_Stack.map(function (owner) {
-                          return owner.id + (owner.suspended ? '(suspended)' : '');
-                      }).join(' > ')
-                    : 'none',
-            side = typeof Sidepannel_isShowingUserLiveSide === 'function' && Sidepannel_isShowingUserLiveSide(),
-            preview = typeof UserLiveFeed_isPreviewShowing === 'function' && UserLiveFeed_isPreviewShowing(),
-            playerUi = typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames ? PlayerUI_State.frames.length : 0,
-            scene = typeof Main_isScene2DocVisible === 'function' ? Main_isScene2DocVisible() : 'n/a',
-            endDialog = typeof Play_isEndDialogVisible === 'function' ? Play_isEndDialogVisible() : 'n/a',
-            multiDialog = typeof Play_MultiDialogVisible === 'function' ? Play_MultiDialogVisible() : 'n/a',
-            panel = typeof Play_isPanelShowing === 'function' ? Play_isPanelShowing() : 'n/a',
-            failed = [];
-
-        if (!Play_isOn) failed.push('Play_isOn=false');
-        if (!scene) failed.push('scene2 hidden');
-        if (PlayVod_isOn) failed.push('VOD');
-        if (PlayClip_isOn) failed.push('CLIP');
-        if (endDialog) failed.push('end dialog');
-        if (multiDialog) failed.push('multi dialog');
-        if (Play_MultiEnable) failed.push('multistream');
-        if (PlayExtra_PicturePicture) failed.push('PiP');
-        if (playerUi) failed.push('player UI frames=' + playerUi);
-        if (side) failed.push('side panel already open');
-
-        if (!doc) return;
-        if (!Play_RemoteDpadDebugDoc) {
-            Play_RemoteDpadDebugDoc = doc.getElementById('remote-dpad-debug');
-            if (!Play_RemoteDpadDebugDoc) {
-                Play_RemoteDpadDebugDoc = doc.createElement('div');
-                Play_RemoteDpadDebugDoc.id = 'remote-dpad-debug';
-                Play_RemoteDpadDebugDoc.style.cssText =
-                    'position:fixed;left:2%;top:2%;z-index:2147483647;max-width:92%;padding:1.1em 1.4em;' +
-                    'border:2px solid #bca0ff;border-radius:.35em;background:rgba(8,7,12,.96);color:#fff;' +
-                    'font:18px/1.35 monospace;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none;' +
-                    'box-shadow:0 .25em 1em rgba(0,0,0,.8)';
-                (doc.body || Main_body).appendChild(Play_RemoteDpadDebugDoc);
-            }
-        }
-
-        var report = [
-            'REMOTE DEBUG  WebTag=' + (typeof version !== 'undefined' ? version.WebTag : 'unknown'),
-            'key=' + keyCode + ' target=' + ((target && (target.id || target.tagName)) || 'unknown') + ' route=' + route,
-            'player=' + Play_isOn + ' scene2=' + scene + ' fullscreen=' + Play_isFullScreen,
-            'VOD=' + PlayVod_isOn + ' clip=' + PlayClip_isOn + ' preview=' + preview,
-            'side=' + side + ' panel=' + panel + ' chat=' + (typeof Play_isChatShown === 'function' ? Play_isChatShown() : 'n/a'),
-            'end=' + endDialog + ' multiDialog=' + multiDialog + ' multi=' + Play_MultiEnable + ' PiP=' + PlayExtra_PicturePicture,
-            'playerUI.frames=' + playerUi + ' focus=' + focus,
-            'priority blockers=' + (failed.length ? failed.join(', ') : 'none'),
-            error ? 'ERROR: ' + error : 'handler returned'
-        ].join('\n');
-
-        Play_RemoteDpadDebugDoc.textContent = report;
-        Play_RemoteDpadDebugDoc.style.display = 'block';
-        Main_clearTimeout(Play_RemoteDpadDebugTimer);
-        Play_RemoteDpadDebugTimer = Main_setTimeout(
-            function () {
-                if (Play_RemoteDpadDebugDoc) Play_RemoteDpadDebugDoc.style.display = 'none';
-            },
-            12000,
-            Play_RemoteDpadDebugTimer
-        );
-    }
-
     /* Capture live-player D-pad input before focused chat elements can consume it. */
     var Play_RemoteDpadCaptureInstalled = false;
 
     function Play_RemoteDpadCapture(e) {
         var keyCode = e.keyCode,
             sidePanelShowing = typeof Sidepannel_isShowingUserLiveSide === 'function' && Sidepannel_isShowingUserLiveSide(),
-            isArrow = false,
-            route = 'ignored',
-            error = null;
+            isArrow = false;
 
         // Android TV may report native keycodes while browsers report DOM keycodes.
         if (keyCode === 21) keyCode = KEY_LEFT;
@@ -33249,50 +33184,27 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         isArrow = keyCode === KEY_LEFT || keyCode === KEY_RIGHT || keyCode === KEY_UP || keyCode === KEY_DOWN;
 
         if (isArrow && typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames && PlayerUI_State.frames.length && !PlayerUI_State.suspended) {
-            route = 'player-ui';
-            try {
-                if (typeof PlayerUI_Handle === 'function') PlayerUI_Handle({keyCode: keyCode}, false);
-                else error = 'PlayerUI_Handle is missing';
-            } catch (playerUiError) {
-                error = String((playerUiError && playerUiError.stack) || playerUiError);
-            }
+            if (typeof PlayerUI_Handle === 'function') PlayerUI_Handle({keyCode: keyCode}, false);
             if (e.preventDefault) e.preventDefault();
             if (e.stopPropagation) e.stopPropagation();
             if (e.stopImmediatePropagation) e.stopImmediatePropagation();
-            Play_RemoteDpadDebugReport(keyCode, e.target, route, error);
             return;
         }
 
         if (sidePanelShowing && (isArrow || keyCode === KEY_ENTER)) {
-            route = 'side-panel';
-            try {
-                if (typeof Sidepannel_handleKeyDown === 'function') Sidepannel_handleKeyDown({keyCode: keyCode});
-                else error = 'Sidepannel_handleKeyDown is missing';
-            } catch (sidePanelError) {
-                error = String((sidePanelError && sidePanelError.stack) || sidePanelError);
-            }
+            if (typeof Sidepannel_handleKeyDown === 'function') Sidepannel_handleKeyDown({keyCode: keyCode});
             if (e.preventDefault) e.preventDefault();
             if (e.stopPropagation) e.stopPropagation();
             if (e.stopImmediatePropagation) e.stopImmediatePropagation();
-            if (isArrow) Play_RemoteDpadDebugReport(keyCode, e.target, route, error);
             return;
         }
 
         if (isArrow && Play_isOn && Main_isScene2DocVisible()) {
-            route = 'Play_handleKeyDown';
-            try {
-                Play_handleKeyDown({keyCode: keyCode});
-            } catch (playError) {
-                error = String((playError && playError.stack) || playError);
-            }
+            Play_handleKeyDown({keyCode: keyCode});
             if (e.preventDefault) e.preventDefault();
             if (e.stopPropagation) e.stopPropagation();
             if (e.stopImmediatePropagation) e.stopImmediatePropagation();
-            Play_RemoteDpadDebugReport(keyCode, e.target, route, error);
-            return;
         }
-
-        if (isArrow) Play_RemoteDpadDebugReport(keyCode, e.target, route, error || 'not routed: player is inactive or scene2 is hidden');
     }
     /* Re-apply the real chat UI on remote RIGHT even when its old visibility flag is stale. */
     function Play_RemoteOpenChat() {
@@ -36215,6 +36127,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     var seek_previews_carousel_offset = [-3, -2, -1, 0, 1, 2, 3];
 
     function Play_PreStart() {
+        var staleDpadDebug = Main_getElementById('remote-dpad-debug');
+        if (staleDpadDebug && staleDpadDebug.parentNode) staleDpadDebug.parentNode.removeChild(staleDpadDebug);
+
         if (!Play_RemoteDpadCaptureInstalled && Main_body && Main_body.ownerDocument) {
             // Listen on the document, not Main_body: focused feed thumbnails can be
             // outside the player body but still belong to this document.
@@ -55112,6 +55027,69 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     var Sidepannel_AnimationTimeout = 200; //Same value as side_panel_holder_ani
 
+    /* The browsing scene is hidden while video plays. Reparent its existing feed overlay
+     * into scene2 for player mode, then put it back exactly where it came from on close. */
+    var Sidepannel_PlayerOverlayState = null;
+
+    function Sidepannel_SetPlayerOverlay(show) {
+        var element = Sidepannel_scenefeed || Main_getElementById('scenefeed'),
+            scene = Main_Scene2Doc || Main_getElementById('scene2');
+
+        if (show) {
+            if (!element || !scene || !element.parentNode) return false;
+            if (element.parentNode === scene) return true;
+
+            var parent = element.parentNode;
+            Sidepannel_PlayerOverlayState = {
+                element: element,
+                parent: parent,
+                nextSibling: element.nextSibling,
+                position: element.style.position,
+                top: element.style.top,
+                left: element.style.left,
+                width: element.style.width,
+                height: element.style.height,
+                transform: element.style.transform,
+                zIndex: element.style.zIndex,
+                pointerEvents: element.style.pointerEvents,
+                opacity: element.style.opacity
+            };
+
+            scene.appendChild(element);
+            element.style.position = 'absolute';
+            element.style.top = '0';
+            element.style.left = '0';
+            element.style.width = '100%';
+            element.style.height = '100%';
+            element.style.transform = 'none';
+            element.style.zIndex = '40';
+            element.style.pointerEvents = 'auto';
+            element.style.opacity = '1';
+            return true;
+        }
+
+        var state = Sidepannel_PlayerOverlayState;
+        if (!state) return false;
+
+        if (state.nextSibling && state.nextSibling.parentNode === state.parent) {
+            state.parent.insertBefore(state.element, state.nextSibling);
+        } else {
+            state.parent.appendChild(state.element);
+        }
+
+        state.element.style.position = state.position;
+        state.element.style.top = state.top;
+        state.element.style.left = state.left;
+        state.element.style.width = state.width;
+        state.element.style.height = state.height;
+        state.element.style.transform = state.transform;
+        state.element.style.zIndex = state.zIndex;
+        state.element.style.pointerEvents = state.pointerEvents;
+        state.element.style.opacity = state.opacity;
+        Sidepannel_PlayerOverlayState = null;
+        return true;
+    }
+
     function Sidepannel_AddFocusMain() {
         Main_AddClass(
             'side_panel_movel_new_' + Sidepannel_Sidepannel_Pos,
@@ -55182,7 +55160,10 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Sidepannel_isShowingUserLive() {
-        return Sidepannel_isShowingUserLiveSide() && Main_isScene1DocVisible();
+        return (
+            Sidepannel_isShowingUserLiveSide() &&
+            (Main_isScene1DocVisible() || (Sidepannel_PlayerMode && Sidepannel_PlayerOverlayState && Main_isScene2DocVisible()))
+        );
     }
 
     function Sidepannel_isShowingUserLiveSide() {
@@ -55298,7 +55279,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         if (Sidepannel_isShowingUserLive()) {
             Main_RemoveClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
 
-            if (!Main_isStopped && Settings_Obj_default('show_side_player')) {
+            if (!Sidepannel_PlayerMode && !Main_isStopped && Settings_Obj_default('show_side_player')) {
                 if (Sidepannel_ObjNotNull()) {
                     var ChannelId = UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed][14];
 
@@ -55595,6 +55576,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Sidepannel_StartFeed() {
+        if (Sidepannel_PlayerMode) Sidepannel_SetPlayerOverlay(true);
         Main_HideElement('navigation-shell');
         Main_HideLoadDialog();
         Sidepannel_IsMain = false;
@@ -55693,6 +55675,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         Main_removeEventListener('keydown', Sidepannel_handleKeyDown);
         Main_removeEventListener('keydown', Sidepannel_handleKeyDownMain);
+        if (Sidepannel_PlayerOverlayState) Sidepannel_SetPlayerOverlay(false);
     }
 
     function Sidepannel_HideEle(PreventCleanQualities, full) {
