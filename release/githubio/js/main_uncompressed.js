@@ -8450,12 +8450,12 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 28 2026',
-        WebTag: 781, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 782, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
             {
-                title: 'November 28 2026 (Web 781)',
+                title: 'November 28 2026 (Web 782)',
                 changes: [
-                    'Temporary Android TV remote diagnostics: show the last five key events received by the player so the D-pad input path can be identified'
+                    'Fix: capture live-player D-pad input at document level so focused feed thumbnails outside the player body cannot swallow Left/Right/Up/Down; while the side panel is open, route all keys directly to its navigation handler'
                 ]
             },
             {
@@ -33041,39 +33041,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     /* Capture live-player D-pad input before focused chat elements can consume it. */
     var Play_RemoteDpadCaptureInstalled = false;
 
-    var Play_RemoteDpadDebugInstalled = false;
-    var Play_RemoteDpadDebugEvents = [];
-
-    function Play_RemoteDpadDebugCapture(e) {
-        try {
-            var doc = Main_body && Main_body.ownerDocument;
-            if (!doc) return;
-
-            Play_RemoteDpadDebugEvents.unshift(
-                'key=' +
-                    (e.key || '-') +
-                    ' code=' +
-                    (e.code || '-') +
-                    ' keyCode=' +
-                    e.keyCode +
-                    ' which=' +
-                    e.which +
-                    ' target=' +
-                    ((e.target && (e.target.id || e.target.tagName)) || '-')
-            );
-            if (Play_RemoteDpadDebugEvents.length > 5) Play_RemoteDpadDebugEvents.length = 5;
-
-            var panel = doc.getElementById('remote_dpad_debug');
-            if (!panel) {
-                panel = doc.createElement('div');
-                panel.id = 'remote_dpad_debug';
-                panel.style.cssText =
-                    'position:fixed;top:8px;left:8px;z-index:2147483647;background:rgba(0,0,0,.92);color:#00ff88;border:2px solid #00ff88;padding:10px;font:18px monospace;white-space:pre-wrap;max-width:90%;pointer-events:none;';
-                (Main_body || doc.body).appendChild(panel);
-            }
-            panel.textContent = 'DPAD DEBUG (Web 781)\\n' + Play_RemoteDpadDebugEvents.join('\\n');
-        } catch (ignore) {}
-    }
+    var Play_RemoteDpadCaptureInstalled = false;
 
     function Play_RemoteDpadCapture(e) {
         var keyCode = e.keyCode,
@@ -33104,12 +33072,15 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         // The side panel has its own key listener. Translate native Android keycodes
         // here because the legacy listener only understands browser keycodes.
         if (sidePanelShowing) {
-            if (keyCode !== e.keyCode && typeof Sidepannel_handleKeyDown === 'function') {
+            // Route every key through the side-panel handler here. The focused feed
+            // thumbnail can live outside Main_body, so the legacy body listener may
+            // never receive the event.
+            if (typeof Sidepannel_handleKeyDown === 'function') {
                 Sidepannel_handleKeyDown({keyCode: keyCode});
-                if (e.preventDefault) e.preventDefault();
-                if (e.stopPropagation) e.stopPropagation();
-                if (e.stopImmediatePropagation) e.stopImmediatePropagation();
             }
+            if (e.preventDefault) e.preventDefault();
+            if (e.stopPropagation) e.stopPropagation();
+            if (e.stopImmediatePropagation) e.stopImmediatePropagation();
             return;
         }
 
@@ -36035,12 +36006,10 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     var seek_previews_carousel_offset = [-3, -2, -1, 0, 1, 2, 3];
 
     function Play_PreStart() {
-        if (!Play_RemoteDpadCaptureInstalled && Main_body && Main_body.addEventListener) {
-            Main_body.addEventListener('keydown', Play_RemoteDpadCapture, true);
-            if (!Play_RemoteDpadDebugInstalled && Main_body.ownerDocument) {
-                Main_body.ownerDocument.addEventListener('keydown', Play_RemoteDpadDebugCapture, true);
-                Play_RemoteDpadDebugInstalled = true;
-            }
+        if (!Play_RemoteDpadCaptureInstalled && Main_body && Main_body.ownerDocument) {
+            // Listen on the document, not Main_body: focused feed thumbnails can be
+            // outside the player body but still belong to this document.
+            Main_body.ownerDocument.addEventListener('keydown', Play_RemoteDpadCapture, true);
             Play_RemoteDpadCaptureInstalled = true;
         }
 
