@@ -8450,11 +8450,12 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 29 2026',
-        WebTag: 800, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 801, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
             {
-                title: 'November 29 2026 (Web 800)',
+                title: 'November 29 2026 (Web 801)',
                 changes: [
+                    'Player: pressing Right now slides the separate chat panel in and out; pressing Right again reverses the animation without changing the video layout',
                     'Player: Back and Right activate the stream currently selected in the live-feed preview instead of closing the preview and restoring the previous stream'
                 ]
             },
@@ -33240,22 +33241,38 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             if (e.stopImmediatePropagation) e.stopImmediatePropagation();
         }
     }
-    /* Re-apply the real chat UI on remote RIGHT even when its old visibility flag is stale. */
+    /* RIGHT toggles the existing side chat with a short slide animation.
+     * It deliberately does not rebuild or resize the native video layout. */
     function Play_RemoteOpenChat() {
         if (!Play_chat_container) return false;
 
-        // The stream may already have opened with its chat in the side column.
-        // RIGHT must be idempotent: do not rebuild the native video/chat layout,
-        // which can resize the video surface and leave a black gap on some TVs.
-        if (!Play_chat_container.classList.contains('hide')) return true;
+        var isVisible = !Play_chat_container.classList.contains('hide') && !Play_chat_container.classList.contains('remote_chat_closed');
 
-        // Reuse the layout selected when playback started; only reveal the chat.
-        if (typeof Play_showChat === 'function') {
-            Play_showChat();
-        } else {
-            Play_chat_container.classList.remove('hide');
+        if (isVisible) {
+            Play_chat_container.classList.add('remote_chat_slide');
+            Play_chat_container.classList.add('remote_chat_closed');
+
+            clearTimeout(Play_chat_container._remoteChatHideTimeout);
+            Play_chat_container._remoteChatHideTimeout = setTimeout(function () {
+                if (Play_chat_container && Play_chat_container.classList.contains('remote_chat_closed')) {
+                    if (typeof Play_hideChat === 'function') Play_hideChat();
+                    else Play_chat_container.classList.add('hide');
+                }
+            }, 300);
+            return true;
         }
 
+        clearTimeout(Play_chat_container._remoteChatHideTimeout);
+        Play_chat_container.classList.add('remote_chat_slide');
+        Play_chat_container.classList.add('remote_chat_closed');
+
+        // Use the app's normal chat setup, but keep the current video geometry.
+        if (typeof Play_showChat === 'function') Play_showChat();
+        else Play_chat_container.classList.remove('hide');
+
+        // Establish the off-screen starting position before animating into view.
+        void Play_chat_container.offsetWidth;
+        Play_chat_container.classList.remove('remote_chat_closed');
         return true;
     }
     function Play_handleKeyDown(e) {
