@@ -1773,7 +1773,6 @@ function Play_handleKeyDown(e) {
         !PlayVod_isOn &&
         !PlayClip_isOn &&
         Play_isFullScreen &&
-        !UserLiveFeed_isPreviewShowing() &&
         !Play_isEndDialogVisible() &&
         !Play_MultiDialogVisible() &&
         !Play_MultiEnable &&
