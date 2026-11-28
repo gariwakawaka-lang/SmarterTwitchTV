@@ -230,7 +230,8 @@ function Play_SetFullScreen(isFull) {
             Play_StoreChatFullScreen();
         }
 
-        Play_SetChatSideBySide();
+        // Play_SetFullScreen applies the native video size once below.
+        Play_SetChatSideBySide(true);
     }
 
     if (Main_IsOn_OSInterface) {
@@ -309,7 +310,7 @@ var Play_ChatFullScreenSizes = [
     ]
 ];
 
-function Play_SetChatSideBySide() {
+function Play_SetChatSideBySide(skipNativeResize) {
     if (PlayExtra_PicturePicture) {
         Play_chat_container.style.width = Play_ChatFullScreenSizes[1][3].width;
         Play_chat_container.style.left = Play_ChatFullScreenSizes[1][3].left;
@@ -327,7 +328,7 @@ function Play_SetChatSideBySide() {
         Main_getElementById('play_chat_dialog').style.marginTop = Play_ChatSizeVal[3].dialogTop + '%';
         Play_chat_container.style.top = '0.2%';
 
-        if (Main_IsOn_OSInterface) OSInterface_mupdatesize(Play_isFullScreen);
+        if (Main_IsOn_OSInterface && !skipNativeResize) OSInterface_mupdatesize(Play_isFullScreen);
 
         Play_controls[Play_controlsChatPos].values = STR_CHAT_SIDE_ARRAY;
         Play_controls[Play_controlsChatSize].values = ['10%', '15%', '20%', '25%', '30%', '35%', '40%'];
