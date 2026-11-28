@@ -8450,8 +8450,15 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 29 2026',
-        WebTag: 795, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 796, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 796)',
+                changes: [
+                    'Player: the over-video feed overlay now keeps its full-screen wrapper transparent, so the video and chat remain visible outside the left channel list; its original background is restored when the panel closes',
+                    'Tests: verify transparent overlay styling and restoration of the original feed background'
+                ]
+            },
             {
                 title: 'November 29 2026 (Web 795)',
                 changes: [
@@ -55059,7 +55066,8 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                 transform: element.style.transform,
                 zIndex: element.style.zIndex,
                 pointerEvents: element.style.pointerEvents,
-                opacity: element.style.opacity
+                opacity: element.style.opacity,
+                background: element.style.background
             };
 
             scene.appendChild(element);
@@ -55072,6 +55080,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             element.style.zIndex = '40';
             element.style.pointerEvents = 'auto';
             element.style.opacity = '1';
+            element.style.background = 'transparent';
             return true;
         }
 
@@ -55093,6 +55102,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         state.element.style.zIndex = state.zIndex;
         state.element.style.pointerEvents = state.pointerEvents;
         state.element.style.opacity = state.opacity;
+        state.element.style.background = state.background;
         Sidepannel_PlayerOverlayState = null;
         return true;
     }
