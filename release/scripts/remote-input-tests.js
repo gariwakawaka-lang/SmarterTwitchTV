@@ -240,7 +240,7 @@ check(!s.Play_RemoteSwitchLiveStream(1) && openedFeeds.length === 0, 'single-ite
 /* There must be no on-screen diagnostic HUD in the production player bundle. */
 const productionPlaySource = fs.readFileSync('app/specific/PlayEtc.js', 'utf8');
 check(
-    !/Play_RemoteDpadDebugReport|remote-dpad-debug|REMOTE DEBUG/.test(productionPlaySource),
+    !/Play_RemoteDpadDebugReport|REMOTE DEBUG|position:fixed;left:2%/.test(productionPlaySource),
     'the temporary D-pad diagnostic overlay is removed'
 );
 
