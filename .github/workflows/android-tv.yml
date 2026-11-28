@@ -18,7 +18,7 @@ concurrency:
     cancel-in-progress: false
 
 env:
-    MEDIA_REPO: https://github.com/androidx/media
+    MEDIA_REPO: https://github.com/fgl27/media
     MEDIA_REF: 4d0e6705a28d55c82787ed4c2870dd3efa8b5749
     BUILD_TOOLS: 35.0.0
 
