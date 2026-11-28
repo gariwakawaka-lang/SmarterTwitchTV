@@ -33045,7 +33045,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         if (
             !Play_isOn ||
             !Main_isScene2DocVisible() ||
-            !Play_isFullScreen ||
             PlayVod_isOn ||
             PlayClip_isOn ||
             (typeof Sidepannel_isShowingUserLiveSide === 'function' && Sidepannel_isShowingUserLiveSide()) ||
@@ -33063,7 +33062,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             if (typeof Sidepannel_Start === 'function') Sidepannel_Start(Play_handleKeyDown, true);
             handled = true;
         } else if (e.keyCode === KEY_RIGHT) {
-            Play_controls[Play_controlsChatSide].enterKey(1);
+            if (!Play_isChatShown() && Play_isFullScreen) {
+                Play_controls[Play_controlsChat].enterKey(1);
+            }
             handled = true;
         } else if (e.keyCode === KEY_UP) {
             handled = Play_RemoteSwitchLiveStream(1);
@@ -33100,7 +33101,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                 return;
             }
             if (e.keyCode === KEY_RIGHT) {
-                Play_controls[Play_controlsChatSide].enterKey(1);
+                if (!Play_isChatShown() && Play_isFullScreen) {
+                    Play_controls[Play_controlsChat].enterKey(1);
+                }
                 return;
             }
             if (e.keyCode === KEY_UP && Play_RemoteSwitchLiveStream(1)) return;
