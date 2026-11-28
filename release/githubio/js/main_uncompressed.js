@@ -8450,11 +8450,13 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 28 2026',
-        WebTag: 779, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 780, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
             {
-                title: 'November 28 2026 (Web 779)',
-                changes: ['Android TV player remote: publish the D-pad controls update so existing APK installs can download it']
+                title: 'November 28 2026 (Web 780)',
+                changes: [
+                    'Android TV player remote: handle native Android DPAD keycodes as well as browser arrow keys, including navigation inside the live side panel'
+                ]
             },
             {
                 title: 'November 3 2026 (Web 777)',
@@ -33040,12 +33042,22 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     var Play_RemoteDpadCaptureInstalled = false;
 
     function Play_RemoteDpadCapture(e) {
+        var keyCode = e.keyCode,
+            sidePanelShowing = typeof Sidepannel_isShowingUserLiveSide === 'function' && Sidepannel_isShowingUserLiveSide();
+
+        // Android WebView reports native DPAD keycodes (19–23), while desktop browsers
+        // report the usual arrow/Enter keycodes (37–40/13).
+        if (keyCode === 21) keyCode = KEY_LEFT;
+        else if (keyCode === 22) keyCode = KEY_RIGHT;
+        else if (keyCode === 19) keyCode = KEY_UP;
+        else if (keyCode === 20) keyCode = KEY_DOWN;
+        else if (keyCode === 23 && sidePanelShowing) keyCode = KEY_ENTER;
+
         if (
             !Play_isOn ||
             !Main_isScene2DocVisible() ||
             PlayVod_isOn ||
             PlayClip_isOn ||
-            (typeof Sidepannel_isShowingUserLiveSide === 'function' && Sidepannel_isShowingUserLiveSide()) ||
             UserLiveFeed_isPreviewShowing() ||
             Play_isEndDialogVisible() ||
             Play_MultiDialogVisible() ||
@@ -33055,18 +33067,28 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         )
             return;
 
+        // The side panel has its own key listener. Translate native Android keycodes
+        // here because the legacy listener only understands browser keycodes.
+        if (sidePanelShowing) {
+            if (keyCode !== e.keyCode && typeof Sidepannel_handleKeyDown === 'function') {
+                Sidepannel_handleKeyDown({keyCode: keyCode});
+                if (e.preventDefault) e.preventDefault();
+                if (e.stopPropagation) e.stopPropagation();
+                if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+            }
+            return;
+        }
+
         var handled = false;
-        if (e.keyCode === KEY_LEFT) {
+        if (keyCode === KEY_LEFT) {
             if (typeof Sidepannel_Start === 'function') Sidepannel_Start(Play_handleKeyDown, true);
             handled = true;
-        } else if (e.keyCode === KEY_RIGHT) {
-            if (!Play_isChatShown()) {
-                Play_showChat();
-            }
+        } else if (keyCode === KEY_RIGHT) {
+            if (!Play_isChatShown()) Play_showChat();
             handled = true;
-        } else if (e.keyCode === KEY_UP) {
+        } else if (keyCode === KEY_UP) {
             handled = Play_RemoteSwitchLiveStream(1);
-        } else if (e.keyCode === KEY_DOWN) {
+        } else if (keyCode === KEY_DOWN) {
             handled = Play_RemoteSwitchLiveStream(-1);
         }
 
