@@ -24,8 +24,12 @@ var version = {
     publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
     WebVersion: 'November 28 2026',
-    WebTag: 783, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 784, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 28 2026 (Web 784)',
+            changes: ['Fix: keep live-player D-pad navigation active while the live-feed preview is visible; remove temporary D-pad diagnostics']
+        },
         {
             title: 'November 28 2026 (Web 783)',
             changes: ['Diagnostics: show the live-player D-pad capture decision and each input guard, including active focus and event target, to identify why remote navigation is not reaching its action']
