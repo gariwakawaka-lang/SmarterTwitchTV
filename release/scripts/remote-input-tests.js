@@ -282,7 +282,7 @@ const overlayElement = {
     parentNode: null,
     style: {
         position: '', top: '', left: '', width: '', height: '',
-        transform: 'translateY(-100%)', zIndex: '', pointerEvents: '', opacity: ''
+        transform: 'translateY(-100%)', zIndex: '', pointerEvents: '', opacity: '', background: '#0b0a0e'
     }
 };
 Object.defineProperty(overlayElement, 'nextSibling', {
@@ -303,15 +303,17 @@ check(overlayElement.parentNode === playerScene, 'player feed is no longer trapp
 check(
     overlayElement.style.transform === 'none' &&
     overlayElement.style.top === '0' &&
-    overlayElement.style.zIndex === '40',
-    'player feed overlay is placed visibly above the video'
+    overlayElement.style.zIndex === '40' &&
+    overlayElement.style.background === 'transparent',
+    'player feed overlay is placed visibly above the video without painting over it'
 );
 check(s.Sidepannel_SetPlayerOverlay(false), 'closing the panel restores the feed overlay');
 check(overlayElement.parentNode === originalParent, 'feed DOM returns to its original scene1 parent');
 check(
     overlayElement.style.transform === 'translateY(-100%)' &&
     overlayElement.style.position === '' &&
-    overlayElement.style.zIndex === '',
+    overlayElement.style.zIndex === '' &&
+    overlayElement.style.background === '#0b0a0e',
     'original feed layout styles are restored'
 );
 

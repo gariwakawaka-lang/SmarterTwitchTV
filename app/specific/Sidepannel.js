@@ -77,7 +77,8 @@ function Sidepannel_SetPlayerOverlay(show) {
             transform: element.style.transform,
             zIndex: element.style.zIndex,
             pointerEvents: element.style.pointerEvents,
-            opacity: element.style.opacity
+            opacity: element.style.opacity,
+            background: element.style.background
         };
 
         scene.appendChild(element);
@@ -90,6 +91,7 @@ function Sidepannel_SetPlayerOverlay(show) {
         element.style.zIndex = '40';
         element.style.pointerEvents = 'auto';
         element.style.opacity = '1';
+        element.style.background = 'transparent';
         return true;
     }
 
@@ -111,6 +113,7 @@ function Sidepannel_SetPlayerOverlay(show) {
     state.element.style.zIndex = state.zIndex;
     state.element.style.pointerEvents = state.pointerEvents;
     state.element.style.opacity = state.opacity;
+    state.element.style.background = state.background;
     Sidepannel_PlayerOverlayState = null;
     return true;
 }

@@ -24,8 +24,15 @@ var version = {
     publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
     ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
     WebVersion: 'November 29 2026',
-    WebTag: 795, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 796, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 29 2026 (Web 796)',
+            changes: [
+                'Player: the over-video feed overlay now keeps its full-screen wrapper transparent, so the video and chat remain visible outside the left channel list; its original background is restored when the panel closes',
+                'Tests: verify transparent overlay styling and restoration of the original feed background'
+            ]
+        },
         {
             title: 'November 29 2026 (Web 795)',
             changes: [
