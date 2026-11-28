@@ -194,6 +194,7 @@ public class PlayerActivity extends Activity {
     private String PreviewPlayerPlaylist;
     private boolean PreviewFirstFrameRendered;
     private Runnable PendingPreviewHandoff;
+    private Runnable PendingPreviewHandoffTimeout;
     private float conSpeedAVG = 0f;
     private float NetActivityAVG = 0f;
     private long NetCounter = 0L;
@@ -785,6 +786,8 @@ public class PlayerActivity extends Activity {
 
     private void Clear_PreviewPlayer() {
         PendingPreviewHandoff = null;
+        if (PendingPreviewHandoffTimeout != null) MainThreadHandler.removeCallbacks(PendingPreviewHandoffTimeout);
+        PendingPreviewHandoffTimeout = null;
         PreviewFirstFrameRendered = false;
         if (BuildConfig.DEBUG) {
             Log.i(TAG, "Clear_PreviewPlayer");
@@ -3060,6 +3063,14 @@ public class PlayerActivity extends Activity {
                 boolean canReusePreview = CanReUsePlayer(mainPlaylistString, MultiStreamEnable ? 1 : PlayerObjPosition);
                 if (canReusePreview && !PreviewFirstFrameRendered) {
                     PendingPreviewHandoff = () -> ReuseFeedPlayerNow(uri, mainPlaylistString, Type, ResumePosition, PlayerObjPosition);
+                    PendingPreviewHandoffTimeout = () -> {
+                        Runnable handoff = PendingPreviewHandoff;
+                        PendingPreviewHandoff = null;
+                        PendingPreviewHandoffTimeout = null;
+                        if (handoff != null) handoff.run();
+                    };
+                    // Do not leave OK waiting forever if the preview stream never renders a frame.
+                    MainThreadHandler.postDelayed(PendingPreviewHandoffTimeout, 12000);
                     return;
                 }
 
@@ -3416,6 +3427,7 @@ public class PlayerActivity extends Activity {
                 if (PlayerObj[4].player != null) Clear_PreviewPlayer();
 
                 PreviewPlayerPlaylist = mainPlaylistString;
+                PreviewFirstFrameRendered = false;
                 PlayerObj[4].mediaSources = Tools.buildMediaSource(
                     Uri.parse(uri),
                     mWebViewContext,
@@ -4057,6 +4069,8 @@ public class PlayerActivity extends Activity {
                 PreviewFirstFrameRendered = true;
                 PlayerObj[position].playerView.animate().alpha(1f).setDuration(180).start();
 
+                if (PendingPreviewHandoffTimeout != null) MainThreadHandler.removeCallbacks(PendingPreviewHandoffTimeout);
+                PendingPreviewHandoffTimeout = null;
                 Runnable handoff = PendingPreviewHandoff;
                 PendingPreviewHandoff = null;
                 if (handoff != null) handoff.run();
