@@ -8450,8 +8450,12 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 28 2026',
-        WebTag: 783, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 784, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 28 2026 (Web 784)',
+                changes: ['Fix: keep live-player D-pad navigation active while the live-feed preview is visible; remove temporary D-pad diagnostics']
+            },
             {
                 title: 'November 28 2026 (Web 783)',
                 changes: [
@@ -33046,80 +33050,11 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
     /* Capture live-player D-pad input before focused chat elements can consume it. */
     var Play_RemoteDpadCaptureInstalled = false;
-    var Play_RemoteDpadDebugLog = [];
-
-    function Play_RemoteDpadDebugRead(fn) {
-        try {
-            return fn();
-        } catch (error) {
-            return 'ERR';
-        }
-    }
-
-    function Play_RemoteDpadDebugRender(doc, line) {
-        if (!doc) return;
-        Play_RemoteDpadDebugLog.push(line);
-        if (Play_RemoteDpadDebugLog.length > 6) Play_RemoteDpadDebugLog.shift();
-
-        var panel = doc.getElementById('play_remote_dpad_debug');
-        if (!panel) {
-            panel = doc.createElement('div');
-            panel.id = 'play_remote_dpad_debug';
-            panel.style.cssText =
-                'position:fixed;left:2%;top:2%;width:96%;max-height:42%;overflow:hidden;' +
-                'z-index:2147483647;background:rgba(0,0,0,.92);color:#fff;' +
-                'border:2px solid #b58cff;border-radius:8px;padding:10px;' +
-                'font:bold 16px/1.35 monospace;white-space:pre-wrap;pointer-events:none;box-sizing:border-box;';
-            (doc.body || doc.documentElement).appendChild(panel);
-        }
-        panel.textContent = 'DPAD TRACE (Web 783)\n' + Play_RemoteDpadDebugLog.join('\n');
-    }
 
     function Play_RemoteDpadCapture(e) {
-        var rawKeyCode = e.keyCode,
-            keyCode = rawKeyCode,
-            sidePanelShowing = Play_RemoteDpadDebugRead(function () {
-                return typeof Sidepannel_isShowingUserLiveSide === 'function' && Sidepannel_isShowingUserLiveSide();
-            }),
-            checks = {
-                play: Play_RemoteDpadDebugRead(function () {
-                    return !!Play_isOn;
-                }),
-                scene: Play_RemoteDpadDebugRead(function () {
-                    return !!Main_isScene2DocVisible();
-                }),
-                vod: Play_RemoteDpadDebugRead(function () {
-                    return !!PlayVod_isOn;
-                }),
-                clip: Play_RemoteDpadDebugRead(function () {
-                    return !!PlayClip_isOn;
-                }),
-                preview: Play_RemoteDpadDebugRead(function () {
-                    return !!UserLiveFeed_isPreviewShowing();
-                }),
-                end: Play_RemoteDpadDebugRead(function () {
-                    return !!Play_isEndDialogVisible();
-                }),
-                multiDialog: Play_RemoteDpadDebugRead(function () {
-                    return !!Play_MultiDialogVisible();
-                }),
-                multi: Play_RemoteDpadDebugRead(function () {
-                    return !!Play_MultiEnable;
-                }),
-                pip: Play_RemoteDpadDebugRead(function () {
-                    return !!PlayExtra_PicturePicture;
-                }),
-                frames: Play_RemoteDpadDebugRead(function () {
-                    return typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames ? PlayerUI_State.frames.length : 0;
-                }),
-                side: sidePanelShowing
-            },
-            doc = e.currentTarget && e.currentTarget.nodeType === 9 ? e.currentTarget : Main_body && Main_body.ownerDocument,
-            target = e.target,
-            targetName = target ? target.id || target.className || target.tagName || '?' : '?',
-            active = doc && doc.activeElement,
-            activeName = active ? active.id || active.className || active.tagName || '?' : '?',
-            guard = '';
+        var keyCode = e.keyCode,
+            sidePanelShowing = typeof Sidepannel_isShowingUserLiveSide === 'function' && Sidepannel_isShowingUserLiveSide(),
+            framesOpen = typeof PlayerUI_State !== 'undefined' && PlayerUI_State.frames && PlayerUI_State.frames.length;
 
         if (keyCode === 21) keyCode = KEY_LEFT;
         else if (keyCode === 22) keyCode = KEY_RIGHT;
@@ -33127,70 +33062,20 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         else if (keyCode === 20) keyCode = KEY_DOWN;
         else if (keyCode === 23 && sidePanelShowing) keyCode = KEY_ENTER;
 
-        if (!checks.play) guard = 'play';
-        else if (checks.scene !== true) guard = 'scene';
-        else if (checks.vod) guard = 'vod';
-        else if (checks.clip) guard = 'clip';
-        else if (checks.preview) guard = 'preview';
-        else if (checks.end) guard = 'end';
-        else if (checks.multiDialog) guard = 'multiDialog';
-        else if (checks.multi) guard = 'multi';
-        else if (checks.pip) guard = 'pip';
-        else if (checks.frames === 'ERR' || checks.frames > 0) guard = 'frames';
-
-        var decision = guard
-            ? 'BLOCK:' + guard
-            : sidePanelShowing
-              ? 'SIDE-PANEL handler'
-              : keyCode === KEY_LEFT
-                ? 'OPEN side panel'
-                : keyCode === KEY_RIGHT
-                  ? 'SHOW chat'
-                  : keyCode === KEY_UP
-                    ? 'NEXT stream'
-                    : keyCode === KEY_DOWN
-                      ? 'PREVIOUS stream'
-                      : 'no mapped action';
-
-        Play_RemoteDpadDebugRender(
-            doc,
-            'key=' +
-                rawKeyCode +
-                '>' +
-                keyCode +
-                ' decision=' +
-                decision +
-                ' | play=' +
-                checks.play +
-                ' scene=' +
-                checks.scene +
-                ' vod=' +
-                checks.vod +
-                ' clip=' +
-                checks.clip +
-                ' preview=' +
-                checks.preview +
-                ' end=' +
-                checks.end +
-                ' multiDlg=' +
-                checks.multiDialog +
-                ' multi=' +
-                checks.multi +
-                ' pip=' +
-                checks.pip +
-                ' frames=' +
-                checks.frames +
-                ' side=' +
-                checks.side +
-                ' | target=' +
-                targetName +
-                ' active=' +
-                activeName +
-                ' | listener=' +
-                Play_RemoteDpadCaptureInstalled
-        );
-
-        if (guard) return;
+        // The live-feed preview is not a blocking mode: D-pad navigation must
+        // remain available while its thumbnails are visible.
+        if (
+            !Play_isOn ||
+            !Main_isScene2DocVisible() ||
+            PlayVod_isOn ||
+            PlayClip_isOn ||
+            Play_isEndDialogVisible() ||
+            Play_MultiDialogVisible() ||
+            Play_MultiEnable ||
+            PlayExtra_PicturePicture ||
+            framesOpen
+        )
+            return;
 
         if (sidePanelShowing) {
             if (typeof Sidepannel_handleKeyDown === 'function') Sidepannel_handleKeyDown({keyCode: keyCode});
