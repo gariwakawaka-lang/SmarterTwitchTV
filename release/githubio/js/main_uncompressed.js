@@ -8450,7 +8450,7 @@
         publishVersionCode: 397, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/android-tv-v397/app-release.apk',
         WebVersion: 'November 29 2026',
-        WebTag: 796, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 797, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
             {
                 title: 'November 29 2026 (Web 796)',
@@ -33224,8 +33224,13 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     function Play_RemoteOpenChat() {
         if (!Play_chat_container) return false;
 
-        // Position 0 is the right-hand chat column for both compact and full-height layouts.
+        // A separate chat column requires the non-fullscreen side-by-side player layout.
+        if (Play_isFullScreen) {
+            Play_isFullScreen = false;
+            if (typeof Play_SetFullScreen === 'function') Play_SetFullScreen(false);
+        }
         Play_ChatPositions = 0;
+        if (typeof Play_SetChatSideBySide === 'function') Play_SetChatSideBySide();
 
         if (typeof Play_showChat === 'function') {
             Play_showChat();
@@ -33266,8 +33271,14 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                 Play_RemoteOpenChat();
                 return;
             }
-            if (e.keyCode === KEY_UP && Play_RemoteSwitchLiveStream(1)) return;
-            if (e.keyCode === KEY_DOWN && Play_RemoteSwitchLiveStream(-1)) return;
+            if (e.keyCode === KEY_UP) {
+                Play_RemoteSwitchLiveStream(1);
+                return;
+            }
+            if (e.keyCode === KEY_DOWN) {
+                Play_RemoteSwitchLiveStream(-1);
+                return;
+            }
         }
 
         if (e.keyCode === KEY_DOWN && Play_isPanelShowing() && !PlayVod_PanelY && !UserLiveFeed_isPreviewShowing()) {
@@ -55291,10 +55302,23 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Sidepannel_UpdateThumb() {
-        // In player mode keep the right side of the video visible; the large browse-scene
-        // preview card would cover the playing picture and chat when the feed is overlaid.
+        // Keep the large browse card hidden over the main video, but retain the native
+        // side-player preview while the user moves through the stream list.
         if (Sidepannel_PlayerMode) {
             Main_AddClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
+            if (
+                Sidepannel_isShowingUserLive() &&
+                !Main_isStopped &&
+                Main_IsOn_OSInterface &&
+                Settings_Obj_default('show_side_player') &&
+                Sidepannel_ObjNotNull()
+            ) {
+                var playerModeChannelId = UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed][14];
+                if ((!Play_PreviewId || !Main_A_equals_B(playerModeChannelId, Play_PreviewId)) && !Play_PreviewVideoEnded) {
+                    Sidepannel_CheckIfIsLiveStart();
+                }
+                Play_PreviewVideoEnded = false;
+            }
             return;
         }
 
@@ -55303,7 +55327,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         if (Sidepannel_isShowingUserLive()) {
             Main_RemoveClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
 
-            if (!Sidepannel_PlayerMode && !Main_isStopped && Settings_Obj_default('show_side_player')) {
+            if (!Main_isStopped && Settings_Obj_default('show_side_player')) {
                 if (Sidepannel_ObjNotNull()) {
                     var ChannelId = UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed][14];
 
