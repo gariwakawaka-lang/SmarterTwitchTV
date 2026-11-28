@@ -33062,8 +33062,8 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             if (typeof Sidepannel_Start === 'function') Sidepannel_Start(Play_handleKeyDown, true);
             handled = true;
         } else if (e.keyCode === KEY_RIGHT) {
-            if (!Play_isChatShown() && Play_isFullScreen) {
-                Play_controls[Play_controlsChat].enterKey(1);
+            if (!Play_isChatShown()) {
+                Play_showChat();
             }
             handled = true;
         } else if (e.keyCode === KEY_UP) {
@@ -33101,8 +33101,8 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                 return;
             }
             if (e.keyCode === KEY_RIGHT) {
-                if (!Play_isChatShown() && Play_isFullScreen) {
-                    Play_controls[Play_controlsChat].enterKey(1);
+                if (!Play_isChatShown()) {
+                    Play_showChat();
                 }
                 return;
             }
@@ -54950,7 +54950,10 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Sidepannel_isShowingUserLiveSide() {
-        return !Main_A_includes_B(Sidepannel_SidepannelDoc.className, 'side_panel_hide');
+        return (
+            !Main_A_includes_B(Sidepannel_SidepannelDoc.className, 'side_panel_hide') &&
+            !Main_A_includes_B(Sidepannel_SidepannelDoc.className, 'side_panel_hide_full')
+        );
     }
 
     function Sidepannel_GetObj() {
