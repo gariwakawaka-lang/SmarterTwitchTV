@@ -421,6 +421,7 @@ function Sidepannel_CheckIfIsLiveResult(StreamData, x, y) {
                 Play_PreviewURL = StreamData.url;
                 Play_PreviewResponseText = StreamData.responseText;
                 Play_PreviewId = StreamInfo[14];
+                Play_PreviewIsSidePanel = true;
 
                 if (!Sidepannel_PlayerViewSidePanelSet) {
                     Sidepannel_SetPlayerViewSidePanel();
