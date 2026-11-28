@@ -348,6 +348,7 @@ check(
 const sideHandlerAst = UglifyJS.parse(fs.readFileSync('app/specific/Sidepannel.js', 'utf8'));
 const sideHandlerNode = sideHandlerAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_handleKeyDown');
 assert.ok(sideHandlerNode, 'Sidepannel_handleKeyDown exists');
+vm.runInContext(fs.readFileSync('app/general/TVKeyValue.js', 'utf8'), s);
 vm.runInContext(sideHandlerNode.print_to_string(), s);
 let selectedStreamActivations = 0,
     playerFeedCloses = 0;
