@@ -1,0 +1,50 @@
+name: Build web app
+
+on:
+    push:
+        branches: [master]
+        paths:
+            - 'app/**'
+            - 'release/scripts/**'
+            - '.github/workflows/web.yml'
+
+permissions:
+    contents: write
+
+concurrency:
+    group: build-web
+    cancel-in-progress: false
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  token: ${{ secrets.GITHUB_TOKEN }}
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+
+            - name: Install build dependencies
+              run: npm install --no-audit --no-fund
+
+            - name: Test and build web app
+              run: |
+                  for t in chat-multi chat-optimization player-ui grid-window navigation raid remote-input search-navigation ui-focus update following phonechat-collector phonechat; do
+                      node "release/scripts/${t}-tests.js"
+                  done
+                  node release/scripts/maker.js
+
+            - name: Publish generated web files
+              run: |
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git add release/index.html release/extrapageindex.html release/phonechat.html release/githubio release/phonechat-assets
+                  if git diff --cached --quiet; then
+                      echo "Generated web files are already up to date"
+                  else
+                      git commit -m "Build web app for Web 778"
+                      git push
+                  fi
