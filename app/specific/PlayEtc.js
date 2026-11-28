@@ -1748,7 +1748,7 @@ function Play_RemoteDpadCapture(e) {
         if (typeof Sidepannel_Start === 'function') Sidepannel_Start(Play_handleKeyDown, true);
         handled = true;
     } else if (e.keyCode === KEY_RIGHT) {
-        Play_controls[Play_controlsChat].enterKey(1);
+        Play_controls[Play_controlsChatSide].enterKey(1);
         handled = true;
     } else if (e.keyCode === KEY_UP) {
         handled = Play_RemoteSwitchLiveStream(1);
@@ -1796,7 +1796,7 @@ function Play_handleKeyDown(e) {
             return;
         }
         if (e.keyCode === KEY_RIGHT) {
-            Play_controls[Play_controlsChat].enterKey(1);
+            Play_controls[Play_controlsChatSide].enterKey(1);
             return;
         }
         if (e.keyCode === KEY_UP && Play_RemoteSwitchLiveStream(1)) return;
