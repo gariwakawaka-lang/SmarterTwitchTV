@@ -17,6 +17,7 @@ permissions:
     contents: read
 
 # Keep test builds isolated: they must never cancel or queue behind a release workflow.
+# v400 regression helper fix included.
 concurrency:
     group: sptv-ota-test
     cancel-in-progress: true
