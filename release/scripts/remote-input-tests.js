@@ -504,6 +504,7 @@ Object.assign(previewSandbox, {
     Sidepannel_PosFeed: 0,
     UserLiveFeed_DataObj: [[{14: 'selected-channel'}]],
     PlayHLS_Id: () => 'playlist-id',
+    Sidepannel_CheckIfIsLiveResult: () => {},
     PlayHLS_GetPlayListAsync: () => { previewRequests++; }
 });
 vm.runInContext(previewFunction('Sidepannel_CheckIfIsLive'), previewSandbox);
