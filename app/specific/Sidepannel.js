@@ -115,7 +115,7 @@ function Sidepannel_SetPlayerOverlay(show) {
 
     if (show) {
         if (!feed || !scene || !feed.parentNode) return false;
-        if (feed.className.indexOf('player_feed_compact') < 0) feed.className += ' player_feed_compact';
+        if (!feed.className || feed.className.indexOf('player_feed_compact') < 0) feed.className = (feed.className || '') + ' player_feed_compact';
         if (feed.parentNode === scene) return true;
 
         // side_panel is already a child of scenefeed. Move the complete feed subtree
