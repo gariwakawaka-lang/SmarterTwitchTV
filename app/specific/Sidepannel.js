@@ -1062,8 +1062,8 @@ function Sidepannel_Scroll() {
     contentHeight = Math.max(Sidepannel_ScroolDoc.scrollHeight || 0, contentBottom);
     var maxOffset = Math.max(0, contentHeight - viewportHeight);
 
-    if (rect.top < viewport.top + 1) delta = rect.top - (viewport.top + 1);
-    else if (rect.bottom > viewport.bottom - 1) delta = rect.bottom - (viewport.bottom - 1);
+    if (rect.top < viewport.top) delta = rect.top - viewport.top;
+    else if (rect.bottom > viewport.bottom) delta = rect.bottom - viewport.bottom;
 
     Sidepannel_Scroll_Offset = Math.max(0, Math.min(maxOffset, Sidepannel_Scroll_Offset + delta));
     Sidepannel_ScroolDoc.style.transition = 'transform 180ms cubic-bezier(0.2, 0, 0.2, 1)';
