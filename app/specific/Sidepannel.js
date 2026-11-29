@@ -191,11 +191,9 @@ function Sidepannel_RemoveFocusMain() {
 }
 
 function Sidepannel_AddFocusLiveFeed(skipAnimation) {
-    var size = Sidepannel_GetSize(),
-        visibleSize = Sidepannel_GetVisibleFeedSize();
+    var size = Sidepannel_GetSize();
 
     if (size) {
-        if (visibleSize && Sidepannel_PosFeed >= visibleSize) Sidepannel_PosFeed = visibleSize - 1;
         Main_AddClass(UserLiveFeed_side_ids[0] + Sidepannel_PosFeed, 'side_panel_div_focused');
         Sidepannel_Scroll(skipAnimation);
         Sidepannel_UpdateThumb();
