@@ -1,0 +1,124 @@
+name: Build signed Android TV OTA
+
+on:
+    push:
+        branches: [feature/ota-magisk]
+        paths:
+            - 'apk/**'
+            - 'app/**'
+            - 'release/scripts/**'
+            - '.github/workflows/ota-magisk.yml'
+    workflow_dispatch:
+
+permissions:
+    contents: write
+
+concurrency:
+    group: sptv-ota-release
+    cancel-in-progress: false
+
+env:
+    MEDIA_REPO: https://github.com/fgl27/media
+    MEDIA_REF: 4d0e6705a28d55c82787ed4c2870dd3efa8b5749
+    BUILD_TOOLS: 35.0.0
+    KEY_ALIAS: sptv
+
+jobs:
+    ota:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Read version
+              id: version
+              run: |
+                  code=$(grep -oP 'publishVersionCode:\s*\K[0-9]+' apk/versions.gradle)
+                  echo "code=$code" >> "$GITHUB_OUTPUT"
+                  echo "apk=SmarterPurpleTV_OTA.apk" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+
+            - name: Run regression tests and build web assets
+              run: |
+                  npm install --no-audit --no-fund
+                  for t in chat-multi chat-optimization player-ui grid-window navigation raid remote-input search-navigation ui-focus update following phonechat-collector phonechat; do
+                      node "release/scripts/${t}-tests.js"
+                  done
+                  node release/scripts/maker.js jsh
+                  node release/scripts/maker.js
+
+            - uses: actions/setup-java@v4
+              with:
+                  distribution: temurin
+                  java-version: 21
+
+            - uses: android-actions/setup-android@v3
+              with:
+                  packages: platform-tools
+
+            - name: Install Android SDK packages and media dependency
+              run: |
+                  sdkmanager "platforms;android-35" "build-tools;${BUILD_TOOLS}"
+                  git clone "$MEDIA_REPO" "$GITHUB_WORKSPACE/../media"
+                  git -C "$GITHUB_WORKSPACE/../media" checkout --quiet "$MEDIA_REF"
+
+            - name: Build OTA variant
+              working-directory: apk
+              run: |
+                  chmod +x gradlew
+                  ./gradlew assembleOta --no-daemon
+
+            - name: Sign APK with the permanent release key
+              env:
+                  SPTV_KEYSTORE_BASE64: ${{ secrets.SPTV_KEYSTORE_BASE64 }}
+                  SPTV_KEYSTORE_PASSWORD: ${{ secrets.SPTV_KEYSTORE_PASSWORD }}
+                  SPTV_KEY_PASSWORD: ${{ secrets.SPTV_KEY_PASSWORD }}
+              run: |
+                  if [ -z "$SPTV_KEYSTORE_BASE64" ] || [ -z "$SPTV_KEYSTORE_PASSWORD" ] || [ -z "$SPTV_KEY_PASSWORD" ]; then
+                      echo "::error::Permanent signing secrets are missing. Configure SPTV_KEYSTORE_BASE64, SPTV_KEYSTORE_PASSWORD and SPTV_KEY_PASSWORD."
+                      exit 1
+                  fi
+                  bt="$ANDROID_HOME/build-tools/${BUILD_TOOLS}"
+                  ks="$RUNNER_TEMP/sptv-release.jks"
+                  echo "$SPTV_KEYSTORE_BASE64" | base64 -d > "$ks"
+                  "$bt/zipalign" -p -f 4 apk/app/build/outputs/apk/ota/app-ota-unsigned.apk "$RUNNER_TEMP/ota-aligned.apk"
+                  "$bt/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" \
+                      --ks-pass env:SPTV_KEYSTORE_PASSWORD --key-pass env:SPTV_KEY_PASSWORD \
+                      --out "${{ steps.version.outputs.apk }}" "$RUNNER_TEMP/ota-aligned.apk"
+                  "$bt/apksigner" verify --verbose "${{ steps.version.outputs.apk }}"
+                  sha256sum "${{ steps.version.outputs.apk }}" | awk '{print $1}' > ota-sha256.txt
+                  rm -f "$ks"
+
+            - name: Create OTA manifest
+              run: |
+                  code="${{ steps.version.outputs.code }}"
+                  hash=$(cat ota-sha256.txt)
+                  cat > ota-manifest.json <<EOF
+                  {
+                    "versionCode": $code,
+                    "apkUrl": "https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/ota-latest/SmarterPurpleTV_OTA.apk",
+                    "sha256": "$hash"
+                  }
+                  EOF
+                  cat ota-manifest.json
+
+            - name: Publish bootstrap APK artifact
+              uses: actions/upload-artifact@v4
+              with:
+                  name: SmarterPurpleTV-OTA-bootstrap-v${{ steps.version.outputs.code }}
+                  path: ${{ steps.version.outputs.apk }}
+                  retention-days: 30
+
+            - name: Publish or update stable OTA release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  if ! gh release view ota-latest >/dev/null 2>&1; then
+                      gh release create ota-latest --target "$GITHUB_SHA" --title "Smarter Purple TV OTA" --notes "Stable OTA channel for the signed .ota Android TV package." --prerelease
+                  fi
+                  # Upload the APK first and the manifest last. A client seeing the previous
+                  # manifest during publication will reject the new APK by SHA-256 and retry later.
+                  gh release upload ota-latest "${{ steps.version.outputs.apk }}" --clobber
+                  gh release upload ota-latest ota-manifest.json --clobber
