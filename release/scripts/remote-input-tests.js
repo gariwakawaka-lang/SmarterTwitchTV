@@ -395,7 +395,16 @@ check(
     'original feed and nested channel rail layout styles are preserved'
 );
 
-/* In player-feed preview mode, OK requests a preview; Back and Right close the panel. */
+/* Repeated open/close cycles must not lose the original DOM parent or accumulate overlay state. */
+for (let cycle = 0; cycle < 50; cycle++) {
+    check(s.Sidepannel_SetPlayerOverlay(true), 'stress cycle ' + cycle + ' opens the feed overlay');
+    check(overlayElement.parentNode === playerScene, 'stress cycle ' + cycle + ' reparents the feed into scene2');
+    check(s.Sidepannel_SetPlayerOverlay(false), 'stress cycle ' + cycle + ' closes the feed overlay');
+    check(overlayElement.parentNode === originalParent && s.Sidepannel_PlayerOverlayState === null,
+        'stress cycle ' + cycle + ' restores the original parent and clears overlay state');
+}
+
+/* In player-feed mode, Back and Right close the panel; OK is explicit channel selection. */
 const sideHandlerAst = UglifyJS.parse(fs.readFileSync('app/specific/Sidepannel.js', 'utf8'));
 const sideHandlerNode = sideHandlerAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_handleKeyDown');
 assert.ok(sideHandlerNode, 'Sidepannel_handleKeyDown exists');
@@ -540,6 +549,30 @@ Object.assign(staleCallbackSandbox, {
 vm.runInContext(previewFunction('Sidepannel_CheckIfIsLiveResult'), staleCallbackSandbox);
 staleCallbackSandbox.Sidepannel_CheckIfIsLiveResult('{"status":200,"url":"https://example.invalid/live"}', 11, 0);
 check(stalePreviewStarts === 0, 'playlist response from a closed feed session cannot start a second player');
+
+/* A matching late legacy callback must never create a second decoder in player mode. */
+staleCallbackSandbox.Sidepannel_PlayerMode = true;
+staleCallbackSandbox.Sidepannel_ManualPreviewPending = true;
+staleCallbackSandbox.Sidepannel_PreviewSelectionGeneration = 13;
+staleCallbackSandbox.Sidepannel_GetObj = () => { const row = []; row[14] = 'other-channel'; return row; };
+staleCallbackSandbox.Sidepannel_SetPlayerViewSidePanel = () => {};
+staleCallbackSandbox.OSInterface_StartSidePanelPlayer = () => { stalePreviewStarts++; };
+staleCallbackSandbox.Sidepannel_CheckIfIsLiveResult('{\"status\":200,\"url\":\"https://example.invalid/late-live\"}', 13, 0);
+check(stalePreviewStarts === 0, 'player mode rejects matching legacy callbacks even when manual-preview flag is set');
+
+/* Queued native completion/error callbacks cannot publish or mutate a later player-feed session. */
+staleCallbackSandbox.Sidepannel_PendingPreview = {url: 'late', responseText: '', id: 'late', position: 0, generation: 13};
+staleCallbackSandbox.Play_PreviewURL = null;
+staleCallbackSandbox.Play_PreviewResponseText = null;
+staleCallbackSandbox.Play_PreviewId = null;
+vm.runInContext(previewFunction('Sidepannel_OnPreviewReady'), staleCallbackSandbox);
+staleCallbackSandbox.Sidepannel_OnPreviewReady();
+check(staleCallbackSandbox.Play_PreviewURL === null && staleCallbackSandbox.Sidepannel_PendingPreview !== null,
+    'late native first-frame callback cannot publish a preview in player mode');
+vm.runInContext(previewFunction('Sidepannel_OnPreviewError'), staleCallbackSandbox);
+staleCallbackSandbox.Sidepannel_OnPreviewError();
+check(staleCallbackSandbox.Sidepannel_PendingPreview !== null,
+    'late native error callback cannot mutate a newer player-feed session');
 
 /* The feed viewport stays fixed: scrolling only resets its offset and never animates the list. */
 const scrollNode = previewAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_Scroll');
