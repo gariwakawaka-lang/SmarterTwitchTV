@@ -27,7 +27,7 @@ public final class Constants {
 
     static final String PageUrl = LoadFromAssets
         ? "file:///android_asset/release/index.html"
-        : "https://gariwakawaka-lang.github.io/SmarterTwitchTV/release/index.html?web=810";
+        : "https://gariwakawaka-lang.github.io/SmarterTwitchTV/release/index.html?web=811";
     static final String KeyPageUrl = LoadFromAssets
         ? "file:///android_asset/release/extrapageindex.html"
         : "https://gariwakawaka-lang.github.io/SmarterTwitchTV/release/extrapageindex.html?web=810";
