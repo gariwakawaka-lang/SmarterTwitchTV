@@ -449,6 +449,8 @@ Object.assign(s, {
     Sidepannel_HideWarningDialog: () => {},
     Sidepannel_Hide: (prevent, preserve) => s.Sidepannel_CheckIfIsLiveSTop(prevent || preserve),
     Sidepannel_GetObjPos: position => ({position}),
+    UserLiveFeed_side_ids: [],
+    Play_handleKeyDown: () => {},
     Main_addEventListener: () => {},
     Main_OpenLiveStream: (stream, position) => { promotedPreviewPosition = position; },
     OSInterface_AnimatePlayerViewSidePanel: () => { fullscreenAnimations++; },
