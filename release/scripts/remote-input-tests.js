@@ -479,8 +479,8 @@ mainKeySandbox.Sidepannel_handleKeyDownMain({
 check(openingFeedCalls === 1 && openingEventPrevented && openingEventStopped,
     'opening LEFT is consumed before the legacy player handler can process the same key event');
 
-/* Player-feed browsing must never start a second stream preview. The main player
- * is only resized; explicit OK is the sole action that may request another stream. */
+/* Player-feed preview reuses the main PlayerView after the staged decoder renders
+ * its first frame. Focus changes are generation-guarded; Back restores the original stream. */
 const previewAst = UglifyJS.parse(fs.readFileSync('app/specific/Sidepannel.js', 'utf8'));
 const previewFunction = name => {
     const node = previewAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === name);
@@ -495,43 +495,80 @@ let previewRequests = 0;
 Object.assign(previewSandbox, {
     Sidepannel_PlayerMode: true,
     Sidepannel_CheckIfIsLiveStartId: null,
-    Sidepannel_ManualPreviewPending: false,
     Main_clearTimeout: () => {},
     Main_IsOn_OSInterface: true,
+    Main_isStopped: false,
+    Sidepannel_ObjNotNull: () => true,
+    Sidepannel_isShowingUserLive: () => true,
+    UserLiveFeedobj_UserLivePos: 0,
+    Sidepannel_PosFeed: 0,
+    Sidepannel_PreviewSelectionGeneration: 3,
+    UserLiveFeed_DataObj: [[{14: 'selected-channel'}]],
+    PlayHLS_Id: () => 'playlist-id',
+    Sidepannel_CheckIfIsLiveResult: () => {},
     PlayHLS_GetPlayListAsync: () => { previewRequests++; }
 });
 vm.runInContext(previewFunction('Sidepannel_CheckIfIsLive'), previewSandbox);
 previewSandbox.Sidepannel_CheckIfIsLive();
-previewSandbox.Sidepannel_CheckIfIsLive(true);
-check(previewRequests === 0, 'player-mode browsing never starts a preview playlist, even for an old manual request');
-check(previewSandbox.Sidepannel_ManualPreviewPending === false, 'player-mode browsing never enters the manual preview state');
+check(previewRequests === 1, 'player-feed mode requests a preview playlist for the focused channel');
 
-/* OK delegates to the single explicit stream-selection path. */
-const enterSandbox = {};
-vm.createContext(enterSandbox);
-vm.runInContext(fs.readFileSync('app/general/TVKeyValue.js', 'utf8'), enterSandbox);
-let explicitSelection = 0;
-Object.assign(enterSandbox, {
+const resultSandbox = {
+    Main_isStopped: false,
     Sidepannel_PlayerMode: true,
-    UserLiveFeed_loadingData: [false],
-    UserLiveFeedobj_UserLivePos: 0,
+    Sidepannel_PreviewSelectionGeneration: 13,
+    Sidepannel_PosFeed: 0,
+    Sidepannel_isShowingUserLive: () => true,
+    Main_isUpdateDialogVisible: () => false,
+    Main_isChangeDialogVisible: () => false,
     Sidepannel_ObjNotNull: () => true,
-    Sidepannel_ClosePlayerFeed: openSelected => { if (openSelected) explicitSelection++; }
-});
-vm.runInContext(previewFunction('Sidepannel_userLiveKeyEnter'), enterSandbox);
-enterSandbox.Sidepannel_userLiveKeyEnter();
-check(explicitSelection === 1, 'OK is the only player-mode action that can select another stream');
+    Sidepannel_GetObj: () => { const row = []; row[14] = 'selected-channel'; return row; },
+    Sidepannel_PlayerViewSidePanelSet: true,
+    OSInterface_StartSidePanelPlayer: () => { resultSandbox.previewStarts++; },
+    previewStarts: 0
+};
+vm.createContext(resultSandbox);
+vm.runInContext(previewFunction('Sidepannel_CheckIfIsLiveResult'), resultSandbox);
+resultSandbox.Sidepannel_CheckIfIsLiveResult('{"status":200,"url":"https://example.invalid/live"}', 13, 0);
+check(resultSandbox.previewStarts === 1 && resultSandbox.Sidepannel_PendingPreview.id === 'selected-channel',
+    'matching player-feed playlist result starts the staged preview');
+resultSandbox.Sidepannel_CheckIfIsLiveResult('{"status":200,"url":"https://example.invalid/stale"}', 12, 0);
+check(resultSandbox.previewStarts === 1, 'stale playlist response cannot replace the selected preview');
 
-/* Closing without selection restores the existing main player and does not reopen it. */
+const readySandbox = {
+    Sidepannel_PendingPreview: {url: 'live-url', responseText: 'playlist', id: 'preview-channel', position: 2, generation: 7},
+    Sidepannel_PreviewSelectionGeneration: 7,
+    Sidepannel_PosFeed: 2,
+    Sidepannel_UpdateThumbDoc: {},
+    IMG_404_BANNER: 'fallback'
+};
+vm.createContext(readySandbox);
+vm.runInContext(previewFunction('Sidepannel_OnPreviewReady'), readySandbox);
+readySandbox.Sidepannel_OnPreviewReady();
+check(readySandbox.Play_PreviewId === 'preview-channel' &&
+    readySandbox.Sidepannel_ActivePreviewId === 'preview-channel' &&
+    readySandbox.Sidepannel_PendingPreview === null,
+    'first rendered frame records the promoted preview channel');
+
+const errorSandbox = {Sidepannel_PendingPreview: {id: 'failed'}, Sidepannel_ManualPreviewPending: true};
+vm.createContext(errorSandbox);
+vm.runInContext(previewFunction('Sidepannel_OnPreviewError'), errorSandbox);
+errorSandbox.Sidepannel_OnPreviewError();
+check(errorSandbox.Sidepannel_PendingPreview === null && errorSandbox.Sidepannel_ManualPreviewPending === false,
+    'native preview error clears the pending staged stream');
+
+/* Closing without a promoted preview keeps the original player untouched. */
 const closeSandbox = {};
 vm.createContext(closeSandbox);
 let restoredPlayer = 0,
     reopenedStream = 0;
+const originalRow = [];
+originalRow[14] = 'same-channel';
 Object.assign(closeSandbox, {
     Sidepannel_PosFeed: 0,
     Sidepannel_ObjNotNullPos: () => true,
-    Sidepannel_GetObjPos: () => { const row = []; row[14] = 'same-channel'; return row; },
-    Play_data: {data: (() => { const row = []; row[14] = 'same-channel'; return row; })()},
+    Sidepannel_GetObjPos: () => originalRow,
+    Sidepannel_OriginalPlayerData: originalRow.slice(0),
+    Sidepannel_ActivePreviewId: 'same-channel',
     Main_A_equals_B: (a, b) => a === b,
     Main_clearTimeout: () => {},
     Sidepannel_PreviewMoveTimeoutId: null,
@@ -549,57 +586,145 @@ Object.assign(closeSandbox, {
     Sidepannel_PlayerMode: true,
     Main_addEventListener: () => {},
     Play_handleKeyDown: () => {},
+    UserLiveFeed_side_ids: [],
     Main_OpenLiveStream: () => { reopenedStream++; },
-    Main_A_equals_B: (a, b) => a === b
+    Play_CheckIfIsLiveCleanEnd: () => {}
 });
-vm.createContext(closeSandbox);
 vm.runInContext(previewFunction('Sidepannel_ClosePlayerFeed'), closeSandbox);
 closeSandbox.Sidepannel_ClosePlayerFeed(false);
-check(restoredPlayer === 1 && reopenedStream === 0, 'Back/Right restores the existing player without starting another stream');
+check(restoredPlayer === 1 && reopenedStream === 0, 'Back keeps the original stream when no other preview was promoted');
 check(closeSandbox.Sidepannel_PreviewSelectionGeneration === 42, 'closing the feed invalidates all in-flight playlist callbacks');
 
-/* Closing a player-feed session invalidates network callbacks already in flight. */
-const staleCallbackSandbox = {};
-vm.createContext(staleCallbackSandbox);
-let stalePreviewStarts = 0;
-Object.assign(staleCallbackSandbox, {
-    Sidepannel_PlayerMode: false,
-    Sidepannel_PreviewSelectionGeneration: 12,
-    Sidepannel_PosFeed: 0,
+/* Back after a preview promotion restores the stream that was playing on entry. */
+const restoreSandbox = {};
+vm.createContext(restoreSandbox);
+const entryStream = [];
+entryStream[14] = 'entry-channel';
+let restoredId = null;
+Object.assign(restoreSandbox, {
+    Sidepannel_PosFeed: 1,
+    Sidepannel_ObjNotNullPos: () => true,
+    Sidepannel_GetObjPos: () => { const row = []; row[14] = 'preview-channel'; return row; },
+    Sidepannel_OriginalPlayerData: entryStream,
+    Sidepannel_ActivePreviewId: 'preview-channel',
+    Main_A_equals_B: (a, b) => a === b,
+    Main_clearTimeout: () => {},
+    Sidepannel_PreviewMoveTimeoutId: null,
+    Sidepannel_CheckIfIsLiveStartId: null,
+    Sidepannel_PendingPreview: null,
+    Sidepannel_ManualPreviewPending: false,
+    Sidepannel_PreviewPos: 1,
+    Sidepannel_PreviewSelectionGeneration: 4,
+    Sidepannel_AnimatePromotion: false,
+    Main_IsOn_OSInterface: true,
+    Play_isOn: true,
     Main_isStopped: false,
+    OSInterface_AnimatePlayerViewSidePanel: () => {},
+    Sidepannel_Hide: () => {},
+    Sidepannel_PlayerMode: true,
+    Main_addEventListener: () => {},
+    Play_handleKeyDown: () => {},
+    UserLiveFeed_side_ids: [],
+    Main_OpenLiveStream: stream => { restoredId = stream[14]; },
+    Play_CheckIfIsLiveCleanEnd: () => {}
+});
+vm.runInContext(previewFunction('Sidepannel_ClosePlayerFeed'), restoreSandbox);
+restoreSandbox.Sidepannel_ClosePlayerFeed(false);
+check(restoredId === 'entry-channel', 'Back restores the original stream after a different preview was promoted');
+
+/* OK commits the focused channel, including when it is already playing as preview. */
+const commitSandbox = {};
+vm.createContext(commitSandbox);
+const selectedRow = [];
+selectedRow[14] = 'selected-channel';
+let committedId = null;
+Object.assign(commitSandbox, {
+    Sidepannel_PosFeed: 0,
+    Sidepannel_ObjNotNullPos: () => true,
+    Sidepannel_GetObjPos: () => selectedRow,
+    Sidepannel_OriginalPlayerData: entryStream,
+    Sidepannel_ActivePreviewId: 'selected-channel',
+    Main_A_equals_B: (a, b) => a === b,
+    Main_clearTimeout: () => {},
+    Sidepannel_PreviewMoveTimeoutId: null,
+    Sidepannel_CheckIfIsLiveStartId: null,
+    Sidepannel_PendingPreview: null,
+    Sidepannel_ManualPreviewPending: false,
+    Sidepannel_PreviewPos: 0,
+    Sidepannel_PreviewSelectionGeneration: 8,
+    Sidepannel_AnimatePromotion: false,
+    Main_IsOn_OSInterface: true,
+    Play_isOn: true,
+    Main_isStopped: false,
+    OSInterface_AnimatePlayerViewSidePanel: () => {},
+    Sidepannel_Hide: () => {},
+    Sidepannel_PlayerMode: true,
+    Main_addEventListener: () => {},
+    Play_handleKeyDown: () => {},
+    UserLiveFeed_side_ids: [],
+    Main_OpenLiveStream: stream => { committedId = stream[14]; },
+    Play_CheckIfIsLiveCleanEnd: () => {}
+});
+vm.runInContext(previewFunction('Sidepannel_ClosePlayerFeed'), commitSandbox);
+commitSandbox.Sidepannel_ClosePlayerFeed(true);
+check(committedId === null, 'OK does not restart a channel that is already playing as the preview');
+
+/* OK switches to the selected stream if its preview has not yet been promoted. */
+const pendingCommitSandbox = {};
+const pendingSelectedRow = [];
+pendingSelectedRow[14] = 'pending-channel';
+let pendingCommittedId = null;
+Object.assign(pendingCommitSandbox, {
+    Sidepannel_PosFeed: 1,
+    Sidepannel_ObjNotNullPos: () => true,
+    Sidepannel_GetObjPos: () => pendingSelectedRow,
+    Sidepannel_OriginalPlayerData: entryStream,
+    Sidepannel_ActivePreviewId: 'entry-channel',
+    Main_A_equals_B: (a, b) => a === b,
+    Main_clearTimeout: () => {},
+    Sidepannel_PreviewMoveTimeoutId: null,
+    Sidepannel_CheckIfIsLiveStartId: null,
+    Sidepannel_PendingPreview: null,
+    Sidepannel_ManualPreviewPending: false,
+    Sidepannel_PreviewPos: -1,
+    Sidepannel_PreviewSelectionGeneration: 9,
+    Sidepannel_AnimatePromotion: false,
+    Main_IsOn_OSInterface: true,
+    Play_isOn: true,
+    Main_isStopped: false,
+    OSInterface_AnimatePlayerViewSidePanel: () => {},
+    Sidepannel_Hide: () => {},
+    Sidepannel_PlayerMode: true,
+    Main_addEventListener: () => {},
+    Play_handleKeyDown: () => {},
+    UserLiveFeed_side_ids: [],
+    Main_OpenLiveStream: stream => { pendingCommittedId = stream[14]; },
+    Play_CheckIfIsLiveCleanEnd: () => {}
+});
+vm.createContext(pendingCommitSandbox);
+vm.runInContext(previewFunction('Sidepannel_ClosePlayerFeed'), pendingCommitSandbox);
+pendingCommitSandbox.Sidepannel_ClosePlayerFeed(true);
+check(pendingCommittedId === 'pending-channel', 'OK opens the focused stream when its preview is not yet active');
+
+/* A matching late callback can only start a preview while its generation is current. */
+const staleCallbackSandbox = {
+    Main_isStopped: false,
+    Sidepannel_PlayerMode: true,
+    Sidepannel_PreviewSelectionGeneration: 13,
+    Sidepannel_PosFeed: 0,
     Sidepannel_isShowingUserLive: () => true,
     Main_isUpdateDialogVisible: () => false,
     Main_isChangeDialogVisible: () => false,
     Sidepannel_ObjNotNull: () => true,
-    OSInterface_StartSidePanelPlayer: () => { stalePreviewStarts++; }
-});
+    Sidepannel_GetObj: () => { const row = []; row[14] = 'other-channel'; return row; },
+    Sidepannel_PlayerViewSidePanelSet: true,
+    previewStarts: 0,
+    OSInterface_StartSidePanelPlayer: () => { staleCallbackSandbox.previewStarts++; }
+};
+vm.createContext(staleCallbackSandbox);
 vm.runInContext(previewFunction('Sidepannel_CheckIfIsLiveResult'), staleCallbackSandbox);
-staleCallbackSandbox.Sidepannel_CheckIfIsLiveResult('{"status":200,"url":"https://example.invalid/live"}', 11, 0);
-check(stalePreviewStarts === 0, 'playlist response from a closed feed session cannot start a second player');
-
-/* A matching late legacy callback must never create a second decoder in player mode. */
-staleCallbackSandbox.Sidepannel_PlayerMode = true;
-staleCallbackSandbox.Sidepannel_ManualPreviewPending = true;
-staleCallbackSandbox.Sidepannel_PreviewSelectionGeneration = 13;
-staleCallbackSandbox.Sidepannel_GetObj = () => { const row = []; row[14] = 'other-channel'; return row; };
-staleCallbackSandbox.Sidepannel_SetPlayerViewSidePanel = () => {};
-staleCallbackSandbox.OSInterface_StartSidePanelPlayer = () => { stalePreviewStarts++; };
-staleCallbackSandbox.Sidepannel_CheckIfIsLiveResult('{\"status\":200,\"url\":\"https://example.invalid/late-live\"}', 13, 0);
-check(stalePreviewStarts === 0, 'player mode rejects matching legacy callbacks even when manual-preview flag is set');
-
-/* Queued native completion/error callbacks cannot publish or mutate a later player-feed session. */
-staleCallbackSandbox.Sidepannel_PendingPreview = {url: 'late', responseText: '', id: 'late', position: 0, generation: 13};
-staleCallbackSandbox.Play_PreviewURL = null;
-staleCallbackSandbox.Play_PreviewResponseText = null;
-staleCallbackSandbox.Play_PreviewId = null;
-vm.runInContext(previewFunction('Sidepannel_OnPreviewReady'), staleCallbackSandbox);
-staleCallbackSandbox.Sidepannel_OnPreviewReady();
-check(staleCallbackSandbox.Play_PreviewURL === null && staleCallbackSandbox.Sidepannel_PendingPreview !== null,
-    'late native first-frame callback cannot publish a preview in player mode');
-vm.runInContext(previewFunction('Sidepannel_OnPreviewError'), staleCallbackSandbox);
-staleCallbackSandbox.Sidepannel_OnPreviewError();
-check(staleCallbackSandbox.Sidepannel_PendingPreview !== null,
-    'late native error callback cannot mutate a newer player-feed session');
+staleCallbackSandbox.Sidepannel_CheckIfIsLiveResult('{"status":200,"url":"https://example.invalid/late-live"}', 12, 0);
+check(staleCallbackSandbox.previewStarts === 0, 'late playlist callback cannot start a stale preview');
 
 /* Focus follows the complete feed: the viewport scrolls only when the focused
  * card leaves it, and the final rows remain reachable instead of wrapping at row 12. */

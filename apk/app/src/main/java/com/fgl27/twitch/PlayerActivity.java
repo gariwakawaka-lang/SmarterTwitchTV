@@ -3377,6 +3377,7 @@ public class PlayerActivity extends Activity {
         @JavascriptInterface
         public void ClearFeedPlayer() {
             runOnUiThread(() -> {
+                SidePanelPreviewSwapPending = false;
                 if (PlayerObj[4].player != null) Clear_PreviewPlayer();
             });
         }
@@ -4090,8 +4091,12 @@ public class PlayerActivity extends Activity {
         public void onRenderedFirstFrame() {
             if (position != 4 || !SidePanelPreviewSwapPending) return;
 
+            // A focus change can cancel this staging player while its first-frame
+            // callback is already queued. Never let that stale callback promote a
+            // newer PlayerObj[4] instance before the newer stream renders a frame.
+            final ExoPlayer renderedPlayer = PlayerObj[4].player;
             MainThreadHandler.post(() -> {
-                if (!SidePanelPreviewSwapPending || PlayerObj[4].player == null) return;
+                if (!SidePanelPreviewSwapPending || renderedPlayer == null || PlayerObj[4].player != renderedPlayer) return;
 
                 SidePanelPreviewSwapPending = false;
                 PlayerObj[4].playerView.setTranslationX(0f);
