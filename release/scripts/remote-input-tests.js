@@ -699,6 +699,34 @@ check(
     'player feed handoff does not animate the SurfaceView with repeated native relayouts'
 );
 
+/* The side-panel handoff must resize the already-playing main PlayerView.
+ * It must not prepare another player, swap decoders, or start a new playback session. */
+const nativeSidePanelLayout = productionPlayerActivity.match(
+    /private void animatePlayerViewSidePanel\\(boolean toSidePanel\\) \\{([\\s\\S]*?)\\n    \\}\\n\\n    private void updateVideSizePP/
+);
+assert.ok(nativeSidePanelLayout, 'native side-panel layout method exists');
+const nativeSidePanelLayoutBody = nativeSidePanelLayout[1];
+check(
+    /final PlayerView playerView = PlayerObj\\[0\\]\\.playerView/.test(nativeSidePanelLayoutBody) &&
+    /playerView\\.setLayoutParams\\(new FrameLayout\\.LayoutParams\\(PlayerViewSidePanel\\)\\)/.test(nativeSidePanelLayoutBody),
+    'opening the feed moves the existing main PlayerView into the preview bounds'
+);
+check(
+    /playerView\\.setLayoutParams\\(new FrameLayout\\.LayoutParams\\(PlayerViewDefaultSize\\)\\)/.test(nativeSidePanelLayoutBody),
+    'closing the feed restores the same main PlayerView to fullscreen bounds'
+);
+check(
+    !/PlayerObj\\[4\\]|SetupPlayer\\(|Set_PlayerObj\\(|Clear_PreviewPlayer\\(/.test(nativeSidePanelLayoutBody),
+    'opening or closing the feed does not start or replace a second preview player'
+);
+const playerFeedStartSource = sidePanelFunction('Sidepannel_StartFeed');
+check(
+    /Sidepannel_SetPlayerViewSidePanel\\(\\)/.test(playerFeedStartSource) &&
+    /OSInterface_AnimatePlayerViewSidePanel\\(true\\)/.test(playerFeedStartSource) &&
+    !/OSInterface_StartSidePanelPlayer\\(/.test(playerFeedStartSource),
+    'opening the feed only changes the existing player layout; it does not start a stream'
+);
+
 /* Side-feed cards receive a stable one-based number in their markup. */
 const feedAst = UglifyJS.parse(fs.readFileSync('app/specific/UserLiveFeedobj.js', 'utf8'));
 const feedNode = feedAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'UserLiveFeedobj_CreateSideFeed');
