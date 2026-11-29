@@ -502,6 +502,7 @@ Object.assign(previewSandbox, {
     Sidepannel_isShowingUserLive: () => true,
     UserLiveFeedobj_UserLivePos: 0,
     Sidepannel_PosFeed: 0,
+    Sidepannel_PreviewSelectionGeneration: 3,
     UserLiveFeed_DataObj: [[{14: 'selected-channel'}]],
     PlayHLS_Id: () => 'playlist-id',
     Sidepannel_CheckIfIsLiveResult: () => {},
