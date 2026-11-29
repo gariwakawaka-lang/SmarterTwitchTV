@@ -468,6 +468,51 @@ check(clearedSidePanelPlayers === 0, 'closing a started preview preserves the al
 check(promotedPreviewPosition === 3, 'Back promotes the channel actually shown in preview, not the current highlight');
 check(s.Sidepannel_AnimatePromotion, 'preview promotion uses the animated fullscreen handoff');
 
+/* Player-feed focus changes preserve the native preview, and OK explicitly starts a manual request. */
+const focusSandbox = {};
+vm.createContext(focusSandbox);
+let preserveFocusPlayer = false;
+Object.assign(focusSandbox, {
+    Sidepannel_CheckIfIsLiveSTop: preserve => { preserveFocusPlayer = preserve; },
+    Sidepannel_ObjNotNull: () => true,
+    UserLiveFeed_loadingData: [false],
+    UserLiveFeedobj_UserLivePos: 0,
+    Sidepannel_PosFeed: 0,
+    Main_RemoveClass: () => {},
+    UserLiveFeed_side_ids: ['feed_']
+});
+vm.runInContext(sidePanelFunction('Sidepannel_RemoveFocusFeed'), focusSandbox);
+focusSandbox.Sidepannel_RemoveFocusFeed(false, true);
+check(preserveFocusPlayer, 'moving focus in player mode preserves the currently playing preview');
+
+const enterSandbox = {};
+vm.createContext(enterSandbox);
+let manualOkArgument = null;
+const selectedRow = [];
+selectedRow[14] = 'selected-channel';
+Object.assign(enterSandbox, {
+    Sidepannel_PlayerMode: true,
+    UserLiveFeed_loadingData: [false],
+    UserLiveFeedobj_UserLivePos: 0,
+    Sidepannel_PosFeed: 0,
+    Sidepannel_ObjNotNull: () => true,
+    Sidepannel_GetObj: () => selectedRow,
+    Play_PreviewId: null,
+    Play_data: {data: []},
+    Main_A_equals_B: (a, b) => a === b,
+    Main_clearTimeout: () => {},
+    Sidepannel_CheckIfIsLiveStartId: null,
+    Sidepannel_PreviewSelectionGeneration: 0,
+    Sidepannel_CheckIfIsLive: manual => { manualOkArgument = manual; }
+});
+vm.runInContext(sidePanelFunction('Sidepannel_userLiveKeyEnter'), enterSandbox);
+enterSandbox.Sidepannel_userLiveKeyEnter();
+check(manualOkArgument === true, 'OK requests a manual preview instead of invoking the legacy auto-preview path');
+enterSandbox.Play_data.data[14] = 'selected-channel';
+manualOkArgument = null;
+enterSandbox.Sidepannel_userLiveKeyEnter();
+check(manualOkArgument === null, 'OK does not reload the channel that is already playing');
+
 /* Side-by-side layout changes send exactly one native video resize command. */
 const playLayoutAst = UglifyJS.parse(fs.readFileSync('app/specific/PlayEtc.js', 'utf8'));
 function playLayoutFunction(name) {
