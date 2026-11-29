@@ -1639,6 +1639,56 @@
                 transition: opacity 300ms cubic-bezier(0.4, 0, 0.2, 1) 0s;
             }
 
+            /* Compact live-feed layout shown over the active player. The native
+               PlayerView uses the thumbnail rectangle below as its single video target. */
+            .player_feed_compact .side_panel {
+                width: 22%;
+                left: 0;
+                background: rgba(11, 10, 14, 0.96);
+            }
+
+            .player_feed_compact #side_panel_feed_holder {
+                width: 98%;
+                margin-left: 2%;
+            }
+
+            .player_feed_compact #side_panel_new_row_1 {
+                width: 98% !important;
+                background: transparent !important;
+            }
+
+            .player_feed_compact .side_panel_feed_top {
+                font-size: 62%;
+                margin-top: 0.5%;
+                margin-bottom: 0.5%;
+            }
+
+            .player_feed_compact .side_panel_feed_thumb {
+                width: 27%;
+                height: 35%;
+                top: 57%;
+                left: 24.5%;
+                border: 0.1em solid rgba(188, 160, 255, 0.7);
+                border-radius: 0.35em;
+                background: #0b0a0e;
+                box-shadow: 0 0.35em 1.2em rgba(0, 0, 0, 0.55);
+            }
+
+            .player_feed_compact .side_panel_feed_thumb_text_holder,
+            .player_feed_compact #sidepannel_counter {
+                display: none !important;
+            }
+
+            .player_feed_compact .stream_thumbnail_side {
+                width: 100%;
+                padding-bottom: 56.109375%;
+                border-radius: 0.25em;
+            }
+
+            .player_feed_compact .side_panel_feed_number {
+                font-size: 46%;
+            }
+
             .side_panel_dialog {
                 text-align: center;
                 margin-left: 24.5%;
