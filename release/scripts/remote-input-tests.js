@@ -599,15 +599,38 @@ staleCallbackSandbox.Sidepannel_OnPreviewError();
 check(staleCallbackSandbox.Sidepannel_PendingPreview !== null,
     'late native error callback cannot mutate a newer player-feed session');
 
-/* The feed viewport stays fixed: scrolling only resets its offset and never animates the list. */
+/* Focus follows the complete feed: the viewport scrolls only when the focused
+ * card leaves it, and the final rows remain reachable instead of wrapping at row 12. */
 const scrollNode = previewAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_Scroll');
 assert.ok(scrollNode, 'Sidepannel_Scroll exists in production source');
-const scrollSandbox = {Sidepannel_ScroolDoc: {style: {transform: 'translateY(-120px)', transition: 'transform 200ms'}}};
+const scrollSandbox = {Sidepannel_PosFeed: 10, Sidepannel_Scroll_Offset: 0};
+const scrollChildren = Array.from({length: 14}, (_, index) => ({
+    offsetTop: index * 50,
+    offsetHeight: 50,
+    getBoundingClientRect: () => ({
+        top: index * 50 - scrollSandbox.Sidepannel_Scroll_Offset,
+        bottom: (index + 1) * 50 - scrollSandbox.Sidepannel_Scroll_Offset
+    })
+}));
+scrollSandbox.Sidepannel_ScroolDoc = {
+    children: scrollChildren,
+    scrollHeight: 700,
+    style: {},
+    parentElement: {getBoundingClientRect: () => ({top: 0, bottom: 250, height: 250})}
+};
 vm.createContext(scrollSandbox);
 vm.runInContext(scrollNode.print_to_string(), scrollSandbox);
 scrollSandbox.Sidepannel_Scroll();
-check(scrollSandbox.Sidepannel_ScroolDoc.style.transform === 'translateY(0)', 'feed cards remain at a fixed vertical position');
-check(scrollSandbox.Sidepannel_ScroolDoc.style.transition === 'none', 'feed list has no scroll animation while focus moves');
+check(scrollSandbox.Sidepannel_Scroll_Offset === 300, 'focus on row 11 scrolls the feed until that row is visible');
+check(scrollSandbox.Sidepannel_ScroolDoc.style.transform === 'translateY(-300px)', 'feed uses a real vertical scroll offset');
+scrollSandbox.Sidepannel_PosFeed = 0;
+scrollSandbox.Sidepannel_Scroll();
+check(scrollSandbox.Sidepannel_Scroll_Offset === 0, 'moving focus back to the first row scrolls the feed to its start');
+const keyHandlerSource = previewFunction('Sidepannel_handleKeyDown');
+check(/Math\.min\(Sidepannel_GetSize\(\) - 1, Sidepannel_PosFeed \+ 1\)/.test(keyHandlerSource),
+    'Down can reach the last feed item instead of wrapping at the visible item count');
+check(!/Sidepannel_GetVisibleFeedSize\(\) - 1/.test(keyHandlerSource),
+    'Up/Down navigation is not limited to the currently visible rows');
 
 /* The player-feed handoff must be a single resize of the existing PlayerView, not
  * a frame-by-frame ValueAnimator relayout that can make TV SurfaceView rendering flicker. */
