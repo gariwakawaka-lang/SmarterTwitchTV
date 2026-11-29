@@ -54,6 +54,7 @@ var Sidepannel_AnimationTimeout = 200; //Same value as side_panel_holder_ani
 var Sidepannel_PreviewMoveTimeoutId;
 var Sidepannel_PreviewPos = -1;
 var Sidepannel_ManualPreviewPending = false;
+var Sidepannel_PendingPreview = null;
 var Sidepannel_AnimatePromotion = false;
 // Invalidates delayed preview work whenever the selected feed card changes.
 var Sidepannel_PreviewSelectionGeneration = 0;
@@ -472,18 +473,21 @@ function Sidepannel_CheckIfIsLiveResult(StreamData, x, y) {
             var StreamInfo = Sidepannel_GetObj();
 
             if (StreamData.status === 200) {
-                Play_PreviewURL = StreamData.url;
-                Play_PreviewResponseText = StreamData.responseText;
-                Play_PreviewId = StreamInfo[14];
-                Sidepannel_PreviewPos = Sidepannel_PosFeed;
+                Sidepannel_PendingPreview = {
+                    url: StreamData.url,
+                    responseText: StreamData.responseText,
+                    id: StreamInfo[14],
+                    position: Sidepannel_PosFeed,
+                    generation: Sidepannel_PreviewSelectionGeneration
+                };
 
                 if (!Sidepannel_PlayerViewSidePanelSet) {
                     Sidepannel_SetPlayerViewSidePanel();
                 }
 
-                OSInterface_StartSidePanelPlayer(Play_PreviewURL, Play_PreviewResponseText);
-
-                Sidepannel_UpdateThumbDoc.src = IMG_404_BANNER;
+                // Do not publish this as the selected preview until native playback
+                // confirms that the new stream has actually rendered a video frame.
+                OSInterface_StartSidePanelPlayer(StreamData.url, StreamData.responseText);
 
             } else {
                 Sidepannel_CheckIfIsLiveWarn(
@@ -497,6 +501,30 @@ function Sidepannel_CheckIfIsLiveResult(StreamData, x, y) {
             }
         }
     }
+}
+
+function Sidepannel_OnPreviewReady() {
+    var pending = Sidepannel_PendingPreview;
+    if (
+        !pending ||
+        !Sidepannel_PlayerMode ||
+        pending.generation !== Sidepannel_PreviewSelectionGeneration ||
+        pending.position !== Sidepannel_PosFeed
+    ) {
+        return;
+    }
+
+    Play_PreviewURL = pending.url;
+    Play_PreviewResponseText = pending.responseText;
+    Play_PreviewId = pending.id;
+    Sidepannel_PreviewPos = pending.position;
+    Sidepannel_PendingPreview = null;
+    Sidepannel_UpdateThumbDoc.src = IMG_404_BANNER;
+}
+
+function Sidepannel_OnPreviewError() {
+    Sidepannel_PendingPreview = null;
+    Sidepannel_ManualPreviewPending = false;
 }
 
 function Sidepannel_SetPlayerViewSidePanel() {
@@ -714,6 +742,7 @@ function Sidepannel_StartFeed() {
         // until OK requests a different channel.
         Sidepannel_PreviewPos = -1;
         Sidepannel_ManualPreviewPending = false;
+        Sidepannel_PendingPreview = null;
         Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
         Sidepannel_CheckIfIsLiveStartId = null;
         Sidepannel_SetPlayerOverlay(true);
@@ -1018,6 +1047,7 @@ function Sidepannel_ClosePlayerFeed() {
         Main_OpenLiveStream(selectedStream, previewPosition, UserLiveFeed_side_ids, Play_handleKeyDown, false);
     } else {
         Sidepannel_AnimatePromotion = false;
+        Sidepannel_PendingPreview = null;
         OSInterface_AnimatePlayerViewSidePanel(false);
     }
 }
