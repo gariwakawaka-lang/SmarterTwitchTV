@@ -424,6 +424,31 @@ s.Sidepannel_handleKeyDown({keyCode: 39});
 check(selectedStreamActivations === 0 && playerFeedCloses === 2, 'Right closes player feed without requesting another stream');
 s.Sidepannel_PlayerMode = false;
 
+/* Stress the actual production panel key handler: repeated arrows wrap focus only and never request playback. */
+const navStressSandbox = {};
+vm.createContext(navStressSandbox);
+vm.runInContext(fs.readFileSync('app/general/TVKeyValue.js', 'utf8'), navStressSandbox);
+let navFocusMoves = 0,
+    navPreviewRequests = 0;
+Object.assign(navStressSandbox, {
+    Sidepannel_PlayerMode: true,
+    Sidepannel_ChangeFocusAnimationFinished: true,
+    Sidepannel_PosFeed: 0,
+    Sidepannel_GetVisibleFeedSize: () => 5,
+    UserLiveFeed_loadingData: [false],
+    UserLiveFeedobj_UserLivePos: 0,
+    Sidepannel_RemoveFocusFeed: () => { navFocusMoves++; },
+    Sidepannel_AddFocusLiveFeed: () => { navFocusMoves++; },
+    Sidepannel_CheckIfIsLive: () => { navPreviewRequests++; },
+    PlayHLS_GetPlayListAsync: () => { navPreviewRequests++; }
+});
+vm.runInContext(sideHandlerNode.print_to_string(), navStressSandbox);
+for (let key = 0; key < 100; key++) navStressSandbox.Sidepannel_handleKeyDown({keyCode: navStressSandbox.KEY_DOWN});
+for (let key = 0; key < 100; key++) navStressSandbox.Sidepannel_handleKeyDown({keyCode: navStressSandbox.KEY_UP});
+check(navStressSandbox.Sidepannel_PosFeed === 0, '200 rapid D-pad repeats wrap the five-card focus back to its starting item');
+check(navFocusMoves === 400, 'every rapid arrow repeat moves focus without losing the navigation owner');
+check(navPreviewRequests === 0, 'rapid player-feed navigation never starts playlist or preview work');
+
 /* The LEFT event that opens player-mode feed must not leak to the old player key handler. */
 const mainKeyAst = UglifyJS.parse(fs.readFileSync('app/specific/Sidepannel.js', 'utf8'));
 const mainKeyNode = mainKeyAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_handleKeyDownMain');
