@@ -531,7 +531,7 @@ vm.runInContext(
     previewSandbox
 );
 previewSandbox.Sidepannel_PlayerMode = false;
-Sidepannel_CheckIfIsLive();
+previewSandbox.Sidepannel_CheckIfIsLive();
 check(previewSandbox.Play_PreviewId === 'old-playing-channel', 'current preview remains active while the next playlist is loading');
 check(previewRequest && previewRequest[3] === 42, 'playlist request carries the current preview-selection generation');
 previewSandbox.Sidepannel_CheckIfIsLiveResult('not-json', 41, 0);
