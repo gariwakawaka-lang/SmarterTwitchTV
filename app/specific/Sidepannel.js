@@ -429,7 +429,7 @@ function Sidepannel_CheckIfIsLiveStart() {
     );
 }
 
-function Sidepannel_CheckIfIsLive(manualRequest) {
+function Sidepannel_CheckIfIsLive() {
     // Player-feed mode is a browse-only surface. The live player shown in the
     // preview rectangle is always the existing main player. Never create a
     // second decoder just because focus moved or OK was pressed.
