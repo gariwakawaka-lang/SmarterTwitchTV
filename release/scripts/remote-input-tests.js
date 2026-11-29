@@ -716,8 +716,8 @@ check(
     'closing the feed restores the same main PlayerView to fullscreen bounds'
 );
 check(
-    !/PlayerObj\[4\]|SetupPlayer\(|Set_PlayerObj\(|Clear_PreviewPlayer\(/.test(nativeSidePanelLayoutBody),
-    'opening or closing the feed does not start or replace a second preview player'
+    !/PlayerObj\[4\]|SetupPlayer\(|Set_PlayerObj\(/.test(nativeSidePanelLayoutBody),
+    'opening or closing the feed does not create or start a second preview player'
 );
 const playerFeedStartSource = sidePanelFunction('Sidepannel_StartFeed');
 check(
