@@ -555,7 +555,7 @@ layoutSandbox.Play_SetFullScreen(true);
 check(layoutResizeCalls === 2 && restoredChatLayout === 1, 'restoring full-screen mode also sends only one native resize command');
 
 /* Player-feed preview is manual: focus browsing cannot request a stream, OK can,
- * and a matching response replaces the preview without clearing the currently playing frame first. */
+ * and a matching playlist is not published as selected until native reports its first rendered frame. */
 const previewAst = UglifyJS.parse(fs.readFileSync('app/specific/Sidepannel.js', 'utf8'));
 function previewFunction(name) {
     const node = previewAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === name);
@@ -575,8 +575,10 @@ Object.assign(previewSandbox, {
     Main_clearTimeout: () => {},
     Sidepannel_PreviewSelectionGeneration: 42,
     Sidepannel_PreviewPos: -1,
+    Sidepannel_PendingPreview: null,
+    Sidepannel_PosFeed: 0,
     Sidepannel_PlayerViewSidePanelSet: true,
-    Sidepannel_UpdateThumbDoc: {},
+    Sidepannel_UpdateThumbDoc: {src: 'old.png'},
     IMG_404_BANNER: '404.png',
     Main_IsOn_OSInterface: true,
     Main_isStopped: false,
@@ -598,7 +600,7 @@ Object.assign(previewSandbox, {
     Sidepannel_CheckIfIsLiveWarn: () => { throw new Error('a successful preview must not show an error'); }
 });
 vm.runInContext(
-    previewFunction('Sidepannel_CheckIfIsLive') + ';' + previewFunction('Sidepannel_CheckIfIsLiveResult'),
+    previewFunction('Sidepannel_CheckIfIsLive') + ';' + previewFunction('Sidepannel_CheckIfIsLiveResult') + ';' + previewFunction('Sidepannel_OnPreviewReady') + ';' + previewFunction('Sidepannel_OnPreviewError'),
     previewSandbox
 );
 previewSandbox.Sidepannel_CheckIfIsLive();
@@ -612,10 +614,15 @@ previewSandbox.Sidepannel_CheckIfIsLiveResult(
     42,
     0
 );
-check(previewSandbox.Play_PreviewId === 'new-channel', 'a valid manual response becomes the active preview channel');
-check(previewSandbox.Sidepannel_PreviewPos === 0, 'the preview remembers the exact feed position that was loaded');
+check(previewSandbox.Play_PreviewId === 'original-channel', 'a playlist response does not replace the active preview before a video frame is rendered');
+check(previewSandbox.Sidepannel_PreviewPos === -1, 'the feed position is not committed while the new player is still preparing');
+check(previewSandbox.Sidepannel_PendingPreview && previewSandbox.Sidepannel_PendingPreview.id === 'new-channel', 'the matching response is held as a pending preview');
 check(startedManualPreview && startedManualPreview.url === 'https://example.invalid/new.m3u8', 'the selected preview starts only after OK and playlist success');
 check(!previewSandbox.Sidepannel_ManualPreviewPending, 'the manual request flag clears after its matching response');
+previewSandbox.Sidepannel_OnPreviewReady();
+check(previewSandbox.Play_PreviewId === 'new-channel', 'native first-frame confirmation publishes the new preview channel');
+check(previewSandbox.Sidepannel_PreviewPos === 0, 'the preview remembers the exact feed position that was rendered');
+check(previewSandbox.Sidepannel_UpdateThumbDoc.src === '404.png', 'the thumbnail is hidden only after the new video frame is ready');
 
 /* The feed viewport stays fixed: scrolling only resets its offset and never animates the list. */
 const scrollNode = previewAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_Scroll');
