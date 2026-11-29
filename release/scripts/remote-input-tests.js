@@ -462,6 +462,7 @@ check(clearedSidePanelPlayers === 0, 'Back without a preview does not clear the 
 // A fullscreen player's Play_PreviewId can already be populated before the feed opens.
 s.Play_PreviewId = 'fullscreen-channel';
 s.Sidepannel_PreviewPos = -1;
+s.Sidepannel_PlayerMode = true;
 s.Sidepannel_CheckIfIsLiveSTop(false);
 check(clearedSidePanelPlayers === 0, 'opening feed does not treat the fullscreen preview id as a side-panel player');
 
