@@ -109,9 +109,10 @@ function Sidepannel_SetPlayerModeKeyGuard(enabled) {
 }
 
 function Sidepannel_SetPlayerOverlay(show) {
-    var feed = (typeof Sidepannel_scenefeed !== 'undefined' && Sidepannel_scenefeed) || Main_getElementById('scenefeed'),
-        panel = (typeof Sidepannel_SidepannelDoc !== 'undefined' && Sidepannel_SidepannelDoc) || Main_getElementById('side_panel'),
-        scene = (typeof Main_Scene2Doc !== 'undefined' && Main_Scene2Doc) || Main_getElementById('scene2');
+    var getElement = typeof Main_getElementById === 'function' ? Main_getElementById : function () { return null; },
+        feed = (typeof Sidepannel_scenefeed !== 'undefined' && Sidepannel_scenefeed) || getElement('scenefeed'),
+        panel = (typeof Sidepannel_SidepannelDoc !== 'undefined' && Sidepannel_SidepannelDoc) || getElement('side_panel'),
+        scene = (typeof Main_Scene2Doc !== 'undefined' && Main_Scene2Doc) || getElement('scene2');
 
     if (show) {
         if (!feed || !panel || !scene || !feed.parentNode || !panel.parentNode) return false;
