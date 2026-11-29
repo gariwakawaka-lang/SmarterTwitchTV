@@ -8447,11 +8447,19 @@
     //Spacing for release maker not trow errors from jshint
     var version = {
         VersionBase: '3.0',
-        publishVersionCode: 402, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
-        ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/402/SmarterPurpleTV_3_0_402.apk',
+        publishVersionCode: 403, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
+        ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/403/SmarterPurpleTV_3_0_403.apk',
         WebVersion: 'November 29 2026',
-        WebTag: 803, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 804, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 804)',
+                changes: [
+                    'Player: make the live-feed channel rail narrower and move the existing main video into a small preview window at the lower-left of the player area',
+                    'Player: keep the selected channel details in a compact information strip instead of letting the preview card dominate the screen',
+                    'Player: fix live-feed scrolling so Up/Down can reach every channel, including entries after the last initially visible row; focus stops at the real first and last item'
+                ]
+            },
             {
                 title: 'November 29 2026 (Web 803)',
                 changes: [
@@ -55182,6 +55190,8 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
 
         if (show) {
             if (!feed || !scene || !feed.parentNode) return false;
+            if (!feed.className || feed.className.indexOf('player_feed_compact') < 0)
+                feed.className = (feed.className || '') + ' player_feed_compact';
             if (feed.parentNode === scene) return true;
 
             // side_panel is already a child of scenefeed. Move the complete feed subtree
@@ -55236,6 +55246,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         state.element.style.pointerEvents = state.pointerEvents;
         state.element.style.opacity = state.opacity;
         state.element.style.background = state.background;
+        state.element.className = state.element.className.replace(/\s*player_feed_compact\b/g, '');
 
         Sidepannel_PlayerOverlayState = null;
         return true;
@@ -55256,11 +55267,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Sidepannel_AddFocusLiveFeed(skipAnimation) {
-        var size = Sidepannel_GetSize(),
-            visibleSize = Sidepannel_GetVisibleFeedSize();
+        var size = Sidepannel_GetSize();
 
         if (size) {
-            if (visibleSize && Sidepannel_PosFeed >= visibleSize) Sidepannel_PosFeed = visibleSize - 1;
             Main_AddClass(UserLiveFeed_side_ids[0] + Sidepannel_PosFeed, 'side_panel_div_focused');
             Sidepannel_Scroll(skipAnimation);
             Sidepannel_UpdateThumb();
@@ -55816,6 +55825,9 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
             // Start a fresh manual-preview session. The current native player remains the preview
             // until OK requests a different channel.
             Sidepannel_PreviewPos = -1;
+            Sidepannel_Scroll_Offset = 0;
+            Sidepannel_ScroolDoc.style.transition = 'none';
+            Sidepannel_ScroolDoc.style.transform = 'translateY(0)';
             Sidepannel_ManualPreviewPending = false;
             Sidepannel_PendingPreview = null;
             Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
@@ -56081,10 +56093,6 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     var Sidepannel_Scroll_Offset = 0;
 
     function Sidepannel_GetVisibleFeedSize() {
-        // Reset any transform left by an earlier feed session before measuring the fixed viewport.
-        Sidepannel_ScroolDoc.style.transition = 'none';
-        Sidepannel_ScroolDoc.style.transform = 'translateY(0)';
-
         var viewport = Sidepannel_ScroolDoc.parentElement.getBoundingClientRect(),
             children = Sidepannel_ScroolDoc.children,
             visible = 0;
@@ -56098,9 +56106,25 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     }
 
     function Sidepannel_Scroll() {
-        // Keep the feed cards fixed. Only the focus class moves between visible cards.
-        Sidepannel_ScroolDoc.style.transition = 'none';
-        Sidepannel_ScroolDoc.style.transform = 'translateY(0)';
+        var children = Sidepannel_ScroolDoc.children,
+            selected = children[Sidepannel_PosFeed],
+            viewport = Sidepannel_ScroolDoc.parentElement.getBoundingClientRect();
+
+        if (!selected) return;
+
+        var rect = selected.getBoundingClientRect(),
+            delta = 0,
+            contentHeight =
+                Sidepannel_ScroolDoc.scrollHeight ||
+                (children.length ? children[children.length - 1].offsetTop + children[children.length - 1].offsetHeight : 0),
+            maxOffset = Math.max(0, contentHeight - viewport.height);
+
+        if (rect.top < viewport.top) delta = rect.top - viewport.top;
+        else if (rect.bottom > viewport.bottom) delta = rect.bottom - viewport.bottom;
+
+        Sidepannel_Scroll_Offset = Math.max(0, Math.min(maxOffset, Sidepannel_Scroll_Offset + delta));
+        Sidepannel_ScroolDoc.style.transition = 'transform 180ms cubic-bezier(0.2, 0, 0.2, 1)';
+        Sidepannel_ScroolDoc.style.transform = 'translateY(-' + Sidepannel_Scroll_Offset + 'px)';
     }
 
     function Sidepannel_ClosePlayerFeed(openSelected) {
@@ -56208,7 +56232,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                     !UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos]
                 ) {
                     Sidepannel_RemoveFocusFeed(false, Sidepannel_PlayerMode);
-                    Sidepannel_PosFeed = Sidepannel_PosFeed > 0 ? Sidepannel_PosFeed - 1 : Sidepannel_GetVisibleFeedSize() - 1;
+                    Sidepannel_PosFeed = Math.max(0, Sidepannel_PosFeed - 1);
                     Sidepannel_AddFocusLiveFeed();
                 }
                 break;
@@ -56220,7 +56244,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
                     !UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos]
                 ) {
                     Sidepannel_RemoveFocusFeed(false, Sidepannel_PlayerMode);
-                    Sidepannel_PosFeed = Sidepannel_PosFeed < Sidepannel_GetVisibleFeedSize() - 1 ? Sidepannel_PosFeed + 1 : 0;
+                    Sidepannel_PosFeed = Math.min(Sidepannel_GetSize() - 1, Sidepannel_PosFeed + 1);
                     Sidepannel_AddFocusLiveFeed();
                 }
                 break;
