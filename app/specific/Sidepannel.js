@@ -115,6 +115,7 @@ function Sidepannel_SetPlayerOverlay(show) {
 
     if (show) {
         if (!feed || !scene || !feed.parentNode) return false;
+        if (feed.className.indexOf('player_feed_compact') < 0) feed.className += ' player_feed_compact';
         if (feed.parentNode === scene) return true;
 
         // side_panel is already a child of scenefeed. Move the complete feed subtree
@@ -169,6 +170,7 @@ function Sidepannel_SetPlayerOverlay(show) {
     state.element.style.pointerEvents = state.pointerEvents;
     state.element.style.opacity = state.opacity;
     state.element.style.background = state.background;
+    state.element.className = state.element.className.replace(/\s*player_feed_compact\b/g, '');
 
     Sidepannel_PlayerOverlayState = null;
     return true;
@@ -752,6 +754,9 @@ function Sidepannel_StartFeed() {
         // Start a fresh manual-preview session. The current native player remains the preview
         // until OK requests a different channel.
         Sidepannel_PreviewPos = -1;
+        Sidepannel_Scroll_Offset = 0;
+        Sidepannel_ScroolDoc.style.transition = 'none';
+        Sidepannel_ScroolDoc.style.transform = 'translateY(0)';
         Sidepannel_ManualPreviewPending = false;
         Sidepannel_PendingPreview = null;
         Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
@@ -1018,10 +1023,6 @@ function Sidepannel_SetIcons(div, icon, extra_style) {
 var Sidepannel_Scroll_Offset = 0;
 
 function Sidepannel_GetVisibleFeedSize() {
-    // Reset any transform left by an earlier feed session before measuring the fixed viewport.
-    Sidepannel_ScroolDoc.style.transition = 'none';
-    Sidepannel_ScroolDoc.style.transform = 'translateY(0)';
-
     var viewport = Sidepannel_ScroolDoc.parentElement.getBoundingClientRect(),
         children = Sidepannel_ScroolDoc.children,
         visible = 0;
@@ -1035,9 +1036,23 @@ function Sidepannel_GetVisibleFeedSize() {
 }
 
 function Sidepannel_Scroll() {
-    // Keep the feed cards fixed. Only the focus class moves between visible cards.
-    Sidepannel_ScroolDoc.style.transition = 'none';
-    Sidepannel_ScroolDoc.style.transform = 'translateY(0)';
+    var children = Sidepannel_ScroolDoc.children,
+        selected = children[Sidepannel_PosFeed],
+        viewport = Sidepannel_ScroolDoc.parentElement.getBoundingClientRect();
+
+    if (!selected) return;
+
+    var rect = selected.getBoundingClientRect(),
+        delta = 0,
+        contentHeight = Sidepannel_ScroolDoc.scrollHeight || (children.length ? children[children.length - 1].offsetTop + children[children.length - 1].offsetHeight : 0),
+        maxOffset = Math.max(0, contentHeight - viewport.height);
+
+    if (rect.top < viewport.top) delta = rect.top - viewport.top;
+    else if (rect.bottom > viewport.bottom) delta = rect.bottom - viewport.bottom;
+
+    Sidepannel_Scroll_Offset = Math.max(0, Math.min(maxOffset, Sidepannel_Scroll_Offset + delta));
+    Sidepannel_ScroolDoc.style.transition = 'transform 180ms cubic-bezier(0.2, 0, 0.2, 1)';
+    Sidepannel_ScroolDoc.style.transform = 'translateY(-' + Sidepannel_Scroll_Offset + 'px)';
 }
 
 function Sidepannel_ClosePlayerFeed(openSelected) {
@@ -1141,7 +1156,7 @@ function Sidepannel_handleKeyDown(event) {
         case KEY_UP:
             if (Sidepannel_ChangeFocusAnimationFinished && Sidepannel_GetVisibleFeedSize() > 0 && !UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos]) {
                 Sidepannel_RemoveFocusFeed(false, Sidepannel_PlayerMode);
-                Sidepannel_PosFeed = Sidepannel_PosFeed > 0 ? Sidepannel_PosFeed - 1 : Sidepannel_GetVisibleFeedSize() - 1;
+                Sidepannel_PosFeed = Math.max(0, Sidepannel_PosFeed - 1);
                 Sidepannel_AddFocusLiveFeed();
             }
             break;
@@ -1149,7 +1164,7 @@ function Sidepannel_handleKeyDown(event) {
         case KEY_DOWN:
             if (Sidepannel_ChangeFocusAnimationFinished && Sidepannel_GetVisibleFeedSize() > 0 && !UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos]) {
                 Sidepannel_RemoveFocusFeed(false, Sidepannel_PlayerMode);
-                Sidepannel_PosFeed = Sidepannel_PosFeed < Sidepannel_GetVisibleFeedSize() - 1 ? Sidepannel_PosFeed + 1 : 0;
+                Sidepannel_PosFeed = Math.min(Sidepannel_GetSize() - 1, Sidepannel_PosFeed + 1);
                 Sidepannel_AddFocusLiveFeed();
             }
             break;
