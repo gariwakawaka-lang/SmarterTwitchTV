@@ -359,6 +359,12 @@ function Sidepannel_CheckIfIsLiveSTop(PreventCleanQualities) {
 
 var Sidepannel_CheckIfIsLiveStartId;
 function Sidepannel_CheckIfIsLiveStart() {
+    // PlayerMode is manual browsing: never let the legacy delayed auto-preview race with OK.
+    if (Sidepannel_PlayerMode) {
+        Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
+        Sidepannel_CheckIfIsLiveStartId = null;
+        return;
+    }
     Sidepannel_CheckIfIsLiveStartId = Main_setTimeout(
         function () {
             Sidepannel_CheckIfIsLive();
@@ -369,6 +375,14 @@ function Sidepannel_CheckIfIsLiveStart() {
 }
 
 function Sidepannel_CheckIfIsLive() {
+    // A feed opened from the player must only load a stream after explicit OK.
+    // This guard also kills any stale callback from the old automatic preview path.
+    if (Sidepannel_PlayerMode) {
+        Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
+        Sidepannel_CheckIfIsLiveStartId = null;
+        return;
+    }
+
     if (!Main_IsOn_OSInterface) {
         return;
     }
@@ -388,7 +402,8 @@ function Sidepannel_CheckIfIsLive() {
 
 var Sidepannel_PlayerViewSidePanelSet;
 function Sidepannel_CheckIfIsLiveResult(StreamData, x, y) {
-    //Called by Java
+    //Called by Java. Never accept a legacy auto-preview result while browsing from PlayerMode.
+    if (Sidepannel_PlayerMode) return;
 
     if (
         !Main_isStopped &&
@@ -641,7 +656,13 @@ function Sidepannel_Start(callback, forceFeed) {
 }
 
 function Sidepannel_StartFeed() {
-    if (Sidepannel_PlayerMode) Sidepannel_SetPlayerOverlay(true);
+    if (Sidepannel_PlayerMode) {
+        // Cancel anything left by the normal feed preview system before showing the player feed.
+        Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
+        Sidepannel_CheckIfIsLiveStartId = null;
+        Sidepannel_SetPlayerOverlay(true);
+        Sidepannel_ChangeFocusAnimationFinished = true;
+    }
     Main_HideElement('navigation-shell');
     Main_HideLoadDialog();
     Sidepannel_IsMain = false;
