@@ -518,6 +518,8 @@ previewRow[14] = 'new-channel';
 Object.assign(previewSandbox, {
     Sidepannel_PlayerMode: true,
     Sidepannel_ManualPreviewPending: false,
+    Sidepannel_CheckIfIsLiveStartId: null,
+    Main_clearTimeout: () => {},
     Sidepannel_PreviewSelectionGeneration: 42,
     Sidepannel_PreviewPos: -1,
     Sidepannel_PlayerViewSidePanelSet: true,
