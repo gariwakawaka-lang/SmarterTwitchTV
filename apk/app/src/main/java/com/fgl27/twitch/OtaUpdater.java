@@ -229,12 +229,7 @@ final class OtaUpdater {
         return installedVersion(context, context.getPackageName());
     }
 
-    private static long installedVersion(Context context, String packageName) throws PackageManager.NameNotFoundException {
-        PackageInfo info = context.getPackageManager().getPackageInfo(packageName, 0);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) return info.getLongVersionCode();
-        //noinspection deprecation
-        return info.versionCode;
-    }
+
 
     private static long downloadAndVerify(String url, File destination, String expectedHash) throws Exception {
         Exception lastError = null;
