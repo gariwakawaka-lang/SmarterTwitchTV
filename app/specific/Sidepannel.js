@@ -58,6 +58,10 @@ var Sidepannel_PendingPreview = null;
 var Sidepannel_AnimatePromotion = false;
 // Invalidates delayed preview work whenever the selected feed card changes.
 var Sidepannel_PreviewSelectionGeneration = 0;
+// The feed preview is promoted into the main PlayerView. Keep the stream that
+// was playing when the panel opened so Back can restore it after a preview swap.
+var Sidepannel_OriginalPlayerData = null;
+var Sidepannel_ActivePreviewId = null;
 
 /* The browsing scene is hidden while video plays. Reparent its existing feed overlay
  * into scene2 for player mode, then put it back exactly where it came from on close. */
@@ -361,13 +365,22 @@ function Sidepannel_ThumbInfoUpdate(obj, checkResult) {
 
 function Sidepannel_UpdateThumb() {
     Sidepannel_PreviewSelectionGeneration++;
-    // In player mode, browsing only moves focus. A stream is requested explicitly with OK.
     if (Sidepannel_PlayerMode) {
-        Sidepannel_ManualPreviewPending = false;
         Main_RemoveClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
         Sidepannel_UpdateThumbDiv();
-        Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
-        Sidepannel_CheckIfIsLiveStartId = null;
+
+        // The current main player is already in the preview rectangle. Only
+        // request a stream when focus moves to a different channel; after the
+        // first rendered frame Android promotes the prepared decoder to player 0.
+        if (!Main_isStopped && Settings_Obj_default('show_side_player') && Sidepannel_ObjNotNull()) {
+            var selectedId = UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed][14];
+            if (Sidepannel_ActivePreviewId && Main_A_equals_B(selectedId, Sidepannel_ActivePreviewId)) {
+                Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
+                Sidepannel_CheckIfIsLiveStartId = null;
+            } else {
+                Sidepannel_CheckIfIsLiveStart();
+            }
+        }
         return;
     }
 
@@ -404,9 +417,12 @@ function Sidepannel_CheckIfIsLiveSTop(PreventCleanQualities) {
         // In player-feed mode the main player is the preview until the user presses OK.
         // Play_PreviewId may describe the currently fullscreen stream, so it must NOT
         // be used to decide whether this feed session owns a preview player.
-        if (!Sidepannel_PlayerMode || Sidepannel_PreviewPos >= 0) {
+        if (!Sidepannel_PlayerMode || Sidepannel_PreviewPos >= 0 || Sidepannel_PendingPreview) {
+            // Also cancel a decoder that is still warming up and has not rendered
+            // its first frame yet. The generation check rejects its late callback.
             OSInterface_ClearSidePanelPlayer();
         }
+        if (Sidepannel_PlayerMode) Sidepannel_PendingPreview = null;
         Play_CheckIfIsLiveCleanEnd();
     }
     Sidepannel_HideWarningDialog();
@@ -414,12 +430,6 @@ function Sidepannel_CheckIfIsLiveSTop(PreventCleanQualities) {
 
 var Sidepannel_CheckIfIsLiveStartId;
 function Sidepannel_CheckIfIsLiveStart() {
-    // PlayerMode is manual browsing: never let the legacy delayed auto-preview race with OK.
-    if (Sidepannel_PlayerMode) {
-        Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
-        Sidepannel_CheckIfIsLiveStartId = null;
-        return;
-    }
     Sidepannel_CheckIfIsLiveStartId = Main_setTimeout(
         function () {
             Sidepannel_CheckIfIsLive();
@@ -430,16 +440,6 @@ function Sidepannel_CheckIfIsLiveStart() {
 }
 
 function Sidepannel_CheckIfIsLive() {
-    // Player-feed mode is a browse-only surface. The live player shown in the
-    // preview rectangle is always the existing main player. Never create a
-    // second decoder just because focus moved or OK was pressed.
-    if (Sidepannel_PlayerMode) {
-        Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
-        Sidepannel_CheckIfIsLiveStartId = null;
-        Sidepannel_ManualPreviewPending = false;
-        return;
-    }
-
     if (!Main_IsOn_OSInterface) {
         return;
     }
@@ -459,10 +459,6 @@ function Sidepannel_CheckIfIsLive() {
 
 var Sidepannel_PlayerViewSidePanelSet;
 function Sidepannel_CheckIfIsLiveResult(StreamData, x, y) {
-    // Player-feed mode never owns a preview decoder. Reject every playlist callback,
-    // including legacy/manual callbacks that were already in flight before the mode changed.
-    if (Sidepannel_PlayerMode) return;
-
     if (
         !Main_isStopped &&
         Sidepannel_isShowingUserLive() &&
@@ -471,7 +467,6 @@ function Sidepannel_CheckIfIsLiveResult(StreamData, x, y) {
         !Main_isUpdateDialogVisible() &&
         !Main_isChangeDialogVisible()
     ) {
-        if (Sidepannel_PlayerMode) Sidepannel_ManualPreviewPending = false;
         if (StreamData && Sidepannel_ObjNotNull()) {
             StreamData = JSON.parse(StreamData);
 
@@ -509,9 +504,6 @@ function Sidepannel_CheckIfIsLiveResult(StreamData, x, y) {
 }
 
 function Sidepannel_OnPreviewReady() {
-    // Native preview-player callbacks belong to the legacy feed mode only.
-    if (Sidepannel_PlayerMode) return;
-
     var pending = Sidepannel_PendingPreview;
     if (
         !pending ||
@@ -524,13 +516,13 @@ function Sidepannel_OnPreviewReady() {
     Play_PreviewURL = pending.url;
     Play_PreviewResponseText = pending.responseText;
     Play_PreviewId = pending.id;
+    Sidepannel_ActivePreviewId = pending.id;
     Sidepannel_PreviewPos = pending.position;
     Sidepannel_PendingPreview = null;
     Sidepannel_UpdateThumbDoc.src = IMG_404_BANNER;
 }
 
 function Sidepannel_OnPreviewError() {
-    if (Sidepannel_PlayerMode) return;
     Sidepannel_PendingPreview = null;
     Sidepannel_ManualPreviewPending = false;
 }
@@ -748,8 +740,11 @@ function Sidepannel_StartFeed() {
     if (Sidepannel_PlayerMode) {
         // A new panel session invalidates playlist responses from any previous scene.
         Sidepannel_PreviewSelectionGeneration++;
-        // Start a fresh manual-preview session. The current native player remains the preview
-        // until OK requests a different channel.
+        // Snapshot the original channel. Preview swaps reuse the main PlayerView,
+        // so Back must explicitly restore this stream if a different channel rendered.
+        Sidepannel_OriginalPlayerData =
+            Play_data && Play_data.data && Play_data.data.length ? Play_data.data.slice(0) : null;
+        Sidepannel_ActivePreviewId = Sidepannel_OriginalPlayerData ? Sidepannel_OriginalPlayerData[14] : null;
         Sidepannel_PreviewPos = -1;
         Sidepannel_Scroll_Offset = 0;
         Sidepannel_ScroolDoc.style.transition = 'none';
@@ -1070,16 +1065,18 @@ function Sidepannel_Scroll() {
 }
 
 function Sidepannel_ClosePlayerFeed(openSelected) {
-    // Invalidate every in-flight playlist response before leaving player-feed mode.
-    // Clearing timers alone cannot cancel the network callback already in progress.
+    // Invalidate playlist callbacks before the panel is detached.
     Sidepannel_PreviewSelectionGeneration++;
-    // The side panel is browse-only. Keep the existing main decoder alive while
-    // browsing, and only start a different stream after an explicit OK.
     var selectedPosition = Sidepannel_PosFeed,
         selectedStream = Sidepannel_ObjNotNullPos(selectedPosition) ? Sidepannel_GetObjPos(selectedPosition) : null,
         selectedId = selectedStream ? selectedStream[14] : null,
-        currentId = Play_data && Play_data.data && Play_data.data.length ? Play_data.data[14] : null,
-        shouldOpenSelected = Boolean(openSelected && selectedStream && selectedId && !Main_A_equals_B(currentId, selectedId));
+        originalStream = Sidepannel_OriginalPlayerData ? Sidepannel_OriginalPlayerData.slice(0) : null,
+        originalId = originalStream ? originalStream[14] : null,
+        activePreviewId = Sidepannel_ActivePreviewId,
+        previewChanged = Boolean(activePreviewId && originalId && !Main_A_equals_B(activePreviewId, originalId)),
+        shouldOpenSelected = Boolean(openSelected && selectedStream && selectedId &&
+            (!Main_A_equals_B(selectedId, originalId) || previewChanged)),
+        shouldRestoreOriginal = Boolean(!openSelected && previewChanged && originalStream);
 
     Main_clearTimeout(Sidepannel_PreviewMoveTimeoutId);
     Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
@@ -1089,18 +1086,24 @@ function Sidepannel_ClosePlayerFeed(openSelected) {
     Sidepannel_PreviewPos = -1;
     Sidepannel_AnimatePromotion = false;
 
-    // Restore the same main PlayerView before handing the key owner back.
-    // No preview player exists in this mode, so there is nothing to promote.
+    // Return the same main PlayerView to fullscreen. If a preview was already
+    // promoted, the native main decoder now carries that channel, so restore or
+    // commit the appropriate stream after the panel has relinquished key focus.
     if (Main_IsOn_OSInterface && Play_isOn && !Main_isStopped) {
         OSInterface_AnimatePlayerViewSidePanel(false);
     }
 
     Sidepannel_Hide(false, true);
     Sidepannel_PlayerMode = false;
+    Sidepannel_OriginalPlayerData = null;
+    Sidepannel_ActivePreviewId = null;
     Main_addEventListener('keydown', Play_handleKeyDown);
+    Play_CheckIfIsLiveCleanEnd();
 
     if (shouldOpenSelected) {
-        Main_OpenLiveStream(selectedStream, selectedPosition, UserLiveFeed_side_ids, Play_handleKeyDown, false);
+        Main_OpenLiveStream(selectedStream, selectedPosition, UserLiveFeed_side_ids, Play_handleKeyDown, false, true);
+    } else if (shouldRestoreOriginal) {
+        Main_OpenLiveStream(originalStream, 0, UserLiveFeed_side_ids, Play_handleKeyDown, false, true);
     }
 }
 
