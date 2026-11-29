@@ -1101,10 +1101,15 @@ public final class Tools {
 
     static boolean installPackage(Context context, String packagePath) {
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW);
+            // ACTION_VIEW is intentionally avoided here: Android TV may route an APK
+            // to browsers or app stores (Google Play, Aptoide, RuStore) instead of
+            // the package installer. ACTION_INSTALL_PACKAGE targets the system
+            // package-install flow and keeps the content URI permission scoped.
+            Intent intent = new Intent(Intent.ACTION_INSTALL_PACKAGE);
             Uri file = getFileUri(context, packagePath);
-            intent.setDataAndType(file, "application/vnd.android.package-archive");
-            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            intent.setData(file);
+            intent.putExtra(Intent.EXTRA_RETURN_RESULT, true);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
             context.startActivity(intent);
             return true;
         } catch (Throwable e) {
