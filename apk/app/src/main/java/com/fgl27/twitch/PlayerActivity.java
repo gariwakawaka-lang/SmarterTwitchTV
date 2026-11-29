@@ -1155,6 +1155,7 @@ public class PlayerActivity extends Activity {
             Clear_PreviewPlayer();
         }
 
+        playerView.setKeepContentOnPlayerReset(false);
         playerView.setLayoutParams(new FrameLayout.LayoutParams(PlayerViewDefaultSize));
         PlayerObj[0].isScreenPreview = false;
         PlayerObj[0].Type = 1;
