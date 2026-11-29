@@ -12,6 +12,11 @@ on:
 permissions:
     contents: read
 
+# Share the OTA concurrency lock so test runs cancel any queued/running publish run.
+concurrency:
+    group: sptv-ota-release
+    cancel-in-progress: true
+
 env:
     MEDIA_REPO: https://github.com/fgl27/media
     MEDIA_REF: 4d0e6705a28d55c82787ed4c2870dd3efa8b5749
