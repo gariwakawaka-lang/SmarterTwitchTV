@@ -56,14 +56,19 @@ final class OtaUpdater {
             boolean rootGranted = requestRoot(app);
             Log.i(TAG, "Root permission result=" + rootGranted);
 
+            stage = "main-app-update";
+            if (updateMainApp(app, activity, guard, rootGranted)) {
+                Log.i(TAG, "Main-app update handed off or deferred; OTA self-update will retry next launch");
+                return;
+            }
+
             stage = "manifest";
             JSONObject manifest = readManifest();
             long remoteCode = manifest.getLong("versionCode");
             long localCode = installedVersion(app);
             Log.i(TAG, "Versions: installed=" + localCode + ", remote=" + remoteCode);
             if (remoteCode <= localCode) {
-                Log.i(TAG, "OTA updater is current; checking the main SmarterPurpleTV app");
-                updateMainApp(app, activity, guard, rootGranted);
+                Log.i(TAG, "OTA updater is current");
                 return;
             }
 
@@ -107,7 +112,7 @@ final class OtaUpdater {
         }
     }
 
-    private static void updateMainApp(Context app, Context activity, InstallGuard guard, boolean rootGranted) throws Exception {
+    private static boolean updateMainApp(Context app, Context activity, InstallGuard guard, boolean rootGranted) throws Exception {
         JSONObject manifest = readManifest(MAIN_APP_MANIFEST_URL);
         String packageName = manifest.getString("packageName");
         if (!MAIN_APP_PACKAGE.equals(packageName)) {
@@ -124,7 +129,7 @@ final class OtaUpdater {
         Log.i(TAG, "Main app versions: installed=" + localCode + ", remote=" + remoteCode);
         if (remoteCode <= localCode) {
             Log.i(TAG, "Main SmarterPurpleTV app is current");
-            return;
+            return false;
         }
 
         String apkUrl = manifest.getString("apkUrl");
@@ -139,13 +144,13 @@ final class OtaUpdater {
         if (!guard.canInstall()) {
             Log.i(TAG, "Main-app install deferred: player is active");
             showToast(activity, "Обновление SmarterPurpleTV скачано. Установится при следующем запуске без активного стрима.");
-            return;
+            return true;
         }
 
         if (rootGranted && installWithRoot(app, apk)) {
             Log.i(TAG, "Main SmarterPurpleTV installation succeeded; target version=" + remoteCode);
             showToast(activity, "SmarterPurpleTV обновлено до версии 3.0." + remoteCode);
-            return;
+            return false;
         }
 
         Log.w(TAG, "Main-app root installation unavailable or failed; using Android package installer");
@@ -157,6 +162,7 @@ final class OtaUpdater {
         if (!Tools.installPackage(activity, apk.getAbsolutePath())) {
             throw new Exception("Could not open installer for main SmarterPurpleTV APK");
         }
+        return true;
     }
 
     private static long installedVersion(Context context, String packageName) throws PackageManager.NameNotFoundException {
