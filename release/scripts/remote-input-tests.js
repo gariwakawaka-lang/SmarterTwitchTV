@@ -392,6 +392,7 @@ const mainKeyNode = mainKeyAst.body.find(n => n instanceof UglifyJS.AST_Defun &&
 assert.ok(mainKeyNode, 'Sidepannel_handleKeyDownMain exists');
 const mainKeySandbox = {};
 vm.createContext(mainKeySandbox);
+vm.runInContext(fs.readFileSync('app/general/TVKeyValue.js', 'utf8'), mainKeySandbox);
 let openingFeedCalls = 0,
     openingEventPrevented = false,
     openingEventStopped = false;
