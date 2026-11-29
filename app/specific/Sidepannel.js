@@ -348,8 +348,12 @@ function Sidepannel_CheckIfIsLiveSTop(PreventCleanQualities) {
     Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
     Main_clearTimeout(Sidepannel_UpdateSinceId);
 
-    if (Main_IsOn_OSInterface && !PreventCleanQualities && !Sidepannel_PlayerMode) {
-        OSInterface_ClearSidePanelPlayer();
+    if (Main_IsOn_OSInterface && !PreventCleanQualities) {
+        // During player-feed focus movement PreservePlayer is passed explicitly,
+        // while closing the panel or opening another screen still performs normal cleanup.
+        if (!Sidepannel_PlayerMode || Play_PreviewId) {
+            OSInterface_ClearSidePanelPlayer();
+        }
         Play_CheckIfIsLiveCleanEnd();
     }
     Sidepannel_HideWarningDialog();
@@ -1043,7 +1047,7 @@ function Sidepannel_handleKeyDown(event) {
         case KEY_PG_UP:
         case KEY_UP:
             if (Sidepannel_ChangeFocusAnimationFinished && Sidepannel_GetVisibleFeedSize() > 0 && !UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos]) {
-                Sidepannel_RemoveFocusFeed();
+                Sidepannel_RemoveFocusFeed(false, Sidepannel_PlayerMode);
                 Sidepannel_PosFeed = Sidepannel_PosFeed > 0 ? Sidepannel_PosFeed - 1 : Sidepannel_GetVisibleFeedSize() - 1;
                 Sidepannel_AddFocusLiveFeed();
             }
@@ -1051,7 +1055,7 @@ function Sidepannel_handleKeyDown(event) {
         case KEY_PG_DOWN:
         case KEY_DOWN:
             if (Sidepannel_ChangeFocusAnimationFinished && Sidepannel_GetVisibleFeedSize() > 0 && !UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos]) {
-                Sidepannel_RemoveFocusFeed();
+                Sidepannel_RemoveFocusFeed(false, Sidepannel_PlayerMode);
                 Sidepannel_PosFeed = Sidepannel_PosFeed < Sidepannel_GetVisibleFeedSize() - 1 ? Sidepannel_PosFeed + 1 : 0;
                 Sidepannel_AddFocusLiveFeed();
             }
