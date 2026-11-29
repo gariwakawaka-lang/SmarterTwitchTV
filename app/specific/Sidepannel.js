@@ -411,19 +411,24 @@ function Sidepannel_CheckIfIsLiveSTop(PreventCleanQualities) {
     Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
     Main_clearTimeout(Sidepannel_UpdateSinceId);
 
-    if (Main_IsOn_OSInterface && !PreventCleanQualities) {
-        // During player-feed focus movement PreservePlayer is passed explicitly,
-        // while closing the panel or opening another screen still performs normal cleanup.
-        // In player-feed mode the main player is the preview until the user presses OK.
-        // Play_PreviewId may describe the currently fullscreen stream, so it must NOT
-        // be used to decide whether this feed session owns a preview player.
-        if (!Sidepannel_PlayerMode || Sidepannel_PreviewPos >= 0 || Sidepannel_PendingPreview) {
-            // Also cancel a decoder that is still warming up and has not rendered
-            // its first frame yet. The generation check rejects its late callback.
+    if (Main_IsOn_OSInterface) {
+        // Focus movement preserves the promoted main player, but must cancel a
+        // not-yet-promoted staging decoder. Otherwise its first-frame callback can
+        // replace the video for a card that is no longer selected.
+        if (Sidepannel_PlayerMode && Sidepannel_PendingPreview) {
             OSInterface_ClearSidePanelPlayer();
+            Sidepannel_PendingPreview = null;
         }
-        if (Sidepannel_PlayerMode) Sidepannel_PendingPreview = null;
-        Play_CheckIfIsLiveCleanEnd();
+
+        if (!PreventCleanQualities) {
+            // Outside focus movement, clear the feed preview as usual. In player
+            // mode this only clears the staging slot; the promoted decoder lives in
+            // player 0 and is restored/committed by Sidepannel_ClosePlayerFeed().
+            if (!Sidepannel_PlayerMode || Sidepannel_PreviewPos >= 0) {
+                OSInterface_ClearSidePanelPlayer();
+            }
+            Play_CheckIfIsLiveCleanEnd();
+        }
     }
     Sidepannel_HideWarningDialog();
 }
@@ -772,8 +777,8 @@ function Sidepannel_StartFeed() {
     Sidepannel_HideMain(true);
 
     if (Sidepannel_PlayerMode && Main_IsOn_OSInterface && Play_isOn && !Main_isStopped) {
-        // Do one native layout change for the already-playing PlayerView.
-        // There is no second player and no delayed preview startup here.
+        // Move the existing main PlayerView into the preview rectangle. A candidate
+        // stream is staged offscreen and its ready decoder is promoted into this view.
         Sidepannel_SetPlayerViewSidePanel();
         OSInterface_AnimatePlayerViewSidePanel(true);
     }
