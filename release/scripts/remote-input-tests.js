@@ -549,6 +549,32 @@ check(readySandbox.Play_PreviewId === 'preview-channel' &&
     readySandbox.Sidepannel_PendingPreview === null,
     'first rendered frame records the promoted preview channel');
 
+/* Moving focus while a candidate decoder is still staging must clear PlayerObj[4],
+ * not PlayerObj[0], which contains the currently promoted/main stream. */
+const cancelStagingSandbox = {
+    Sidepannel_PreviewSelectionGeneration: 20,
+    Sidepannel_PendingPreview: {id: 'stale-candidate'},
+    Sidepannel_PlayerMode: true,
+    Sidepannel_PreviewPos: -1,
+    Sidepannel_CheckIfIsLiveStartId: null,
+    Sidepannel_UpdateSinceId: null,
+    Main_clearTimeout: () => {},
+    Main_IsOn_OSInterface: true,
+    OSInterface_ClearFeedPlayer: () => { cancelStagingSandbox.feedClears++; },
+    OSInterface_ClearSidePanelPlayer: () => { cancelStagingSandbox.mainClears++; },
+    Play_CheckIfIsLiveCleanEnd: () => {},
+    Sidepannel_HideWarningDialog: () => {},
+    feedClears: 0,
+    mainClears: 0
+};
+vm.createContext(cancelStagingSandbox);
+vm.runInContext(previewFunction('Sidepannel_CheckIfIsLiveSTop'), cancelStagingSandbox);
+cancelStagingSandbox.Sidepannel_CheckIfIsLiveSTop(true);
+check(cancelStagingSandbox.feedClears === 1 && cancelStagingSandbox.mainClears === 0,
+    'focus change cancels only the staging player and preserves the current main stream');
+check(cancelStagingSandbox.Sidepannel_PendingPreview === null,
+    'focus change invalidates the pending staged preview callback');
+
 const errorSandbox = {Sidepannel_PendingPreview: {id: 'failed'}, Sidepannel_ManualPreviewPending: true};
 vm.createContext(errorSandbox);
 vm.runInContext(previewFunction('Sidepannel_OnPreviewError'), errorSandbox);
