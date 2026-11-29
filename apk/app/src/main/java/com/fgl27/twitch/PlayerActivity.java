@@ -224,6 +224,7 @@ public class PlayerActivity extends Activity {
     //the default size for the side panel players
     private FrameLayout.LayoutParams PlayerViewSidePanel;
     private ValueAnimator SidePanelLayoutAnimator;
+    private boolean SidePanelPreviewSwapPending;
     private FrameLayout.LayoutParams PlayerViewScreensLayout;
     //Base frame holders
     private FrameLayout PreviewHolder;
@@ -1140,6 +1141,11 @@ public class PlayerActivity extends Activity {
             playerView.setLayoutParams(new FrameLayout.LayoutParams(PlayerViewSidePanel));
             PlayerObj[0].isScreenPreview = true;
             return;
+        }
+
+        if (SidePanelPreviewSwapPending) {
+            SidePanelPreviewSwapPending = false;
+            Clear_PreviewPlayer();
         }
 
         playerView.setLayoutParams(new FrameLayout.LayoutParams(PlayerViewDefaultSize));
@@ -3434,7 +3440,14 @@ public class PlayerActivity extends Activity {
         @JavascriptInterface
         public void StartSidePanelPlayer(String uri, String mainPlaylistString) {
             runOnUiThread(() -> {
-                PlayerObj[0].mediaSources = Tools.buildMediaSource(
+                if (PlayerViewSidePanel == null) return;
+
+                // Prepare the next channel on the existing feed player. The main player
+                // keeps rendering the current stream until the new player renders a frame.
+                SidePanelPreviewSwapPending = false;
+                if (PlayerObj[4].player != null) Clear_PreviewPlayer();
+
+                PlayerObj[4].mediaSources = Tools.buildMediaSource(
                     Uri.parse(uri),
                     mWebViewContext,
                     1,
@@ -3444,18 +3457,20 @@ public class PlayerActivity extends Activity {
                     userAgent
                 );
 
-                VideoWebHolder.bringChildToFront(VideoHolder);
-                // Keep the last rendered frame visible while the next feed stream buffers.
-                // This reuses the existing single PlayerView and avoids a second SurfaceView.
-                PlayerObj[0].playerView.setKeepContentOnPlayerReset(true);
-                // If the open-panel animation is already running, let it finish at its target.
-                if (SidePanelLayoutAnimator == null) {
-                    PlayerObj[0].playerView.setLayoutParams(PlayerViewSidePanel);
+                Set_PlayerObj(false, 1, 0, 1, 4);
+                PlayerObj[4].playerView.setLayoutParams(new FrameLayout.LayoutParams(PlayerViewSidePanel));
+                PlayerObj[4].playerView.setTranslationX(ScreenSize.x * 2f);
+                PlayerObj[4].playerView.setVisibility(View.VISIBLE);
+
+                // Match the established feed-preview SurfaceView ordering on Android TV.
+                if (IsUsingSurfaceView) {
+                    SurfaceView previewSurface = (SurfaceView) PlayerObj[4].playerView.getVideoSurfaceView();
+                    if (previewSurface != null) previewSurface.setZOrderMediaOverlay(true);
                 }
 
-                Set_PlayerObj(true, 1, 0, 0, 0);
-
-                SetupPlayer(0);
+                VideoWebHolder.bringChildToFront(VideoHolder);
+                SidePanelPreviewSwapPending = true;
+                SetupPlayer(4);
             });
         }
 
@@ -4064,6 +4079,24 @@ public class PlayerActivity extends Activity {
         }
 
         @Override
+        public void onRenderedFirstFrame() {
+            if (position != 4 || !SidePanelPreviewSwapPending) return;
+
+            MainThreadHandler.post(() -> {
+                if (!SidePanelPreviewSwapPending || PlayerObj[4].player == null) return;
+
+                SidePanelPreviewSwapPending = false;
+                PlayerObj[4].playerView.setTranslationX(0f);
+
+                // ReUsePlayer transfers the ready decoder to the main PlayerView and
+                // releases the previous stream only after the new frame is available.
+                ReUsePlayer(0);
+                PlayerObj[0].playerView.setKeepContentOnPlayerReset(true);
+                LoadUrlWebView("javascript:Sidepannel_OnPreviewReady()");
+            });
+        }
+
+        @Override
         public void onIsPlayingChanged(boolean isPlaying) {
             PlayerObj[position].IsPlaying = isPlaying;
         }
@@ -4142,6 +4175,11 @@ public class PlayerActivity extends Activity {
         @Override
         public void onPlayerError(@NonNull PlaybackException e) {
             Tools.recordException(TAG, "onPlayerError pos " + position + " e.errorCode " + e.errorCode + " e ", e);
+
+            if (position == 4 && SidePanelPreviewSwapPending) {
+                SidePanelPreviewSwapPending = false;
+                LoadUrlWebView("javascript:Sidepannel_OnPreviewError()");
+            }
 
             PlayerEventListenerCheckCounter(position, 1, e.errorCode); //player_Error
         }
