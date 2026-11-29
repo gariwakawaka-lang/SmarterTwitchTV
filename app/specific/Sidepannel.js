@@ -620,10 +620,14 @@ function Sidepannel_Start(callback, forceFeed) {
     // on function identity here: wrappers and remote-key dispatch can pass an
     // equivalent callback while the live player is already active.
     Sidepannel_PlayerMode = Boolean(
-        Play_isOn &&
-        !Main_isStopped &&
-        Main_isScene2DocVisible() &&
-        (forceFeed || (typeof Play_handleKeyDown !== 'undefined' && callback === Play_handleKeyDown))
+        (forceFeed &&
+            typeof Play_isOn !== 'undefined' &&
+            Play_isOn &&
+            typeof Main_isStopped !== 'undefined' &&
+            !Main_isStopped &&
+            typeof Main_isScene2DocVisible === 'function' &&
+            Main_isScene2DocVisible()) ||
+            (typeof Play_handleKeyDown !== 'undefined' && callback === Play_handleKeyDown)
     );
     Main_removeEventListener('keydown', Sidepannel_Callback);
     if (!Sidepannel_IsMain || forceFeed) {
