@@ -67,6 +67,12 @@ jobs:
                   git clone "$MEDIA_REPO" "$GITHUB_WORKSPACE/../media"
                   git -C "$GITHUB_WORKSPACE/../media" checkout --quiet "$MEDIA_REF"
 
+            - name: Embed the tested web bundle into the OTA APK
+              run: |
+                  rm -rf apk/app/src/main/assets/release
+                  mkdir -p apk/app/src/main/assets/release
+                  rsync -a --exclude temp_maker/ release/ apk/app/src/main/assets/release/
+
             - name: Build OTA variant
               working-directory: apk
               run: |
