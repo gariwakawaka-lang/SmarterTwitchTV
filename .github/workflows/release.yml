@@ -127,7 +127,25 @@ jobs:
                       --ks-pass env:SPTV_KEYSTORE_PASSWORD --key-pass env:SPTV_KEY_PASSWORD \
                       --out "${{ steps.version.outputs.apk }}" "$RUNNER_TEMP/aligned.apk"
                   "$bt/apksigner" verify --verbose "${{ steps.version.outputs.apk }}"
+                  sha256sum "${{ steps.version.outputs.apk }}" | tee main-app-sha256.txt
                   rm -f "$ks"
+
+            - name: Publish main-app manifest to the OTA channel
+              if: steps.plan.outputs.build == 'true' && steps.plan.outputs.publish == 'true'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  code="${{ steps.version.outputs.code }}"
+                  hash=$(awk '{print $1}' main-app-sha256.txt)
+                  cat > main-app-manifest.json <<EOF
+                  {
+                    "packageName": "com.gariwakawaka.smarterpurpletv",
+                    "versionCode": $code,
+                    "apkUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/$code/${{ steps.version.outputs.apk }}",
+                    "sha256": "$hash"
+                  }
+                  EOF
+                  gh release upload ota-latest main-app-manifest.json --clobber
 
             - name: Release notes
               if: steps.plan.outputs.build == 'true'
