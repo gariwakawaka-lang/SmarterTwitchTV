@@ -405,6 +405,8 @@ Object.assign(s, {
     UserLiveFeed_DataObj: [[(function () { const row = []; row[14] = 'preview-channel'; return row; })()]],
     Play_PreviewId: null,
     Play_PreviewVideoEnded: false,
+    Main_clearTimeout: () => {},
+    Sidepannel_CheckIfIsLiveStartId: null,
     Main_A_equals_B: (a, b) => a === b,
     Sidepannel_CheckIfIsLiveStart: () => { s.previewStarted = true; },
     Main_AddClassWithEle: () => {},
