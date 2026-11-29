@@ -515,7 +515,6 @@ function Sidepannel_OnPreviewReady() {
     var pending = Sidepannel_PendingPreview;
     if (
         !pending ||
-        !Sidepannel_PlayerMode ||
         pending.generation !== Sidepannel_PreviewSelectionGeneration ||
         pending.position !== Sidepannel_PosFeed
     ) {
