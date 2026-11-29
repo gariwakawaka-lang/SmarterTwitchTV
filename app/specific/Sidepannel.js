@@ -351,7 +351,10 @@ function Sidepannel_CheckIfIsLiveSTop(PreventCleanQualities) {
     if (Main_IsOn_OSInterface && !PreventCleanQualities) {
         // During player-feed focus movement PreservePlayer is passed explicitly,
         // while closing the panel or opening another screen still performs normal cleanup.
-        if (!Sidepannel_PlayerMode || Play_PreviewId) {
+        // In player-feed mode the main player is the preview until the user presses OK.
+        // Play_PreviewId may describe the currently fullscreen stream, so it must NOT
+        // be used to decide whether this feed session owns a preview player.
+        if (!Sidepannel_PlayerMode || Sidepannel_PreviewPos >= 0) {
             OSInterface_ClearSidePanelPlayer();
         }
         Play_CheckIfIsLiveCleanEnd();
@@ -686,13 +689,10 @@ function Sidepannel_StartFeed() {
     Sidepannel_HideMain(true);
 
     if (Sidepannel_PlayerMode && Main_IsOn_OSInterface && Play_isOn && !Main_isStopped) {
-        Main_clearTimeout(Sidepannel_PreviewMoveTimeoutId);
-        Sidepannel_PreviewMoveTimeoutId = Main_setTimeout(function () {
-            if (Sidepannel_PlayerMode && Sidepannel_isShowingUserLive() && Play_isOn && !Main_isStopped) {
-                Sidepannel_SetPlayerViewSidePanel();
-                OSInterface_AnimatePlayerViewSidePanel(true);
-            }
-        }, 350, Sidepannel_PreviewMoveTimeoutId);
+        // Do one native layout change for the already-playing PlayerView.
+        // There is no second player and no delayed preview startup here.
+        Sidepannel_SetPlayerViewSidePanel();
+        OSInterface_AnimatePlayerViewSidePanel(true);
     }
 }
 
