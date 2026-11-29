@@ -13,6 +13,7 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -29,6 +30,7 @@ final class OtaUpdater {
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 30000;
     private static final long MAX_APK_BYTES = 100L * 1024L * 1024L;
+    private static final long INSTALL_TIMEOUT_SECONDS = 120L;
 
     interface InstallGuard {
         boolean canInstall();
@@ -42,59 +44,78 @@ final class OtaUpdater {
     }
 
     private static void run(Context app, Context activity, InstallGuard guard) {
+        String stage = "startup";
         try {
-            // Ask Magisk for root permission once during bootstrap, even if no update is pending.
-            boolean rootGranted = requestRoot();
+            Log.i(TAG, "OTA check started; package=" + app.getPackageName()
+                + ", sdk=" + Build.VERSION.SDK_INT);
+            stage = "root-permission";
+            boolean rootGranted = requestRoot(app);
+            Log.i(TAG, "Root permission result=" + rootGranted);
+
+            stage = "manifest";
             JSONObject manifest = readManifest();
             long remoteCode = manifest.getLong("versionCode");
             long localCode = installedVersion(app);
+            Log.i(TAG, "Versions: installed=" + localCode + ", remote=" + remoteCode);
             if (remoteCode <= localCode) {
-                Log.i(TAG, "No OTA update. Installed=" + localCode + ", remote=" + remoteCode);
+                Log.i(TAG, "No update available");
                 return;
             }
 
             String apkUrl = manifest.getString("apkUrl");
             String expectedHash = manifest.getString("sha256").toLowerCase(Locale.US);
-            if (!apkUrl.startsWith("https://")) throw new Exception("OTA APK URL must use HTTPS");
-            if (expectedHash.length() != 64) throw new Exception("Invalid OTA SHA-256");
+            if (!apkUrl.startsWith("https://")) throw new Exception("APK URL must use HTTPS");
+            if (!expectedHash.matches("[0-9a-f]{64}")) throw new Exception("Invalid SHA-256 in manifest");
 
+            stage = "download-and-verify";
             File apk = new File(app.getCacheDir(), "ota-update.apk");
-            downloadAndVerify(apkUrl, apk, expectedHash);
+            long downloadedBytes = downloadAndVerify(apkUrl, apk, expectedHash);
+            Log.i(TAG, "APK verified: bytes=" + downloadedBytes + ", sha256=" + expectedHash);
 
+            stage = "install-guard";
             if (!guard.canInstall()) {
+                Log.i(TAG, "Install deferred: player is active");
                 showToast(activity, "Обновление скачано. Оно установится при следующем запуске без активного стрима.");
-                Log.i(TAG, "Update downloaded; player is active, installation deferred");
                 return;
             }
 
-            if (rootGranted && installWithRoot(apk)) {
-                Log.i(TAG, "Root OTA install completed for version " + remoteCode);
+            stage = "root-install";
+            if (rootGranted && installWithRoot(app, apk)) {
+                Log.i(TAG, "Root installation succeeded; target version=" + remoteCode);
                 return;
             }
 
-            // If Magisk access was denied or unavailable, preserve the normal Android installer path.
+            Log.w(TAG, "Root installation unavailable or failed; opening Android installer");
             showToast(activity, "Не удалось установить через Magisk. Открываю системный установщик.");
+            stage = "system-installer";
             if (!Tools.installPackage(activity, apk.getAbsolutePath())) {
+                Log.e(TAG, "System installer could not be opened");
                 showToast(activity, "Не удалось открыть установщик APK.");
             }
         } catch (Exception e) {
-            Log.w(TAG, "OTA check/install failed", e);
+            Log.e(TAG, "OTA failed at stage=" + stage + ": " + e.getMessage(), e);
+            showToast(activity, "Ошибка OTA на этапе " + stage + ". Подробности: журнал SPTV-OTA.");
         }
     }
 
-    private static boolean requestRoot() {
+    private static boolean requestRoot(Context context) {
+        File output = new File(context.getCacheDir(), "ota-root-check.log");
         Process process = null;
         try {
-            process = new ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start();
-            boolean finished = process.waitFor(20, TimeUnit.SECONDS);
-            if (!finished) {
+            process = new ProcessBuilder("su", "-c", "id")
+                .redirectErrorStream(true).redirectOutput(output).start();
+            if (!process.waitFor(20, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
+                process.waitFor(5, TimeUnit.SECONDS);
+                Log.e(TAG, "Root request timed out after 20 seconds");
                 return false;
             }
+            String result = readText(output);
+            Log.i(TAG, "Root check exit=" + process.exitValue() + ", output=" + result.trim());
             return process.exitValue() == 0;
         } catch (Exception e) {
-            Log.i(TAG, "Root unavailable: " + e.getMessage());
-            if (process != null) process.destroy();
+            Log.w(TAG, "Root unavailable: " + e.getMessage());
+            if (process != null) process.destroyForcibly();
             return false;
         }
     }
@@ -103,22 +124,26 @@ final class OtaUpdater {
         HttpURLConnection connection = null;
         InputStream input = null;
         try {
+            Log.i(TAG, "Fetching manifest: " + MANIFEST_URL);
             connection = (HttpURLConnection) new URL(MANIFEST_URL).openConnection();
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(READ_TIMEOUT_MS);
             connection.setInstanceFollowRedirects(true);
             connection.setRequestProperty("Cache-Control", "no-cache");
             int status = connection.getResponseCode();
-            if (status != HttpURLConnection.HTTP_OK) throw new Exception("OTA manifest HTTP " + status);
+            Log.i(TAG, "Manifest HTTP status=" + status);
+            if (status != HttpURLConnection.HTTP_OK) throw new Exception("Manifest HTTP " + status);
             input = connection.getInputStream();
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             byte[] buffer = new byte[4096];
             int count;
             while ((count = input.read(buffer)) != -1) {
-                if (output.size() + count > 32768) throw new Exception("OTA manifest is too large");
+                if (output.size() + count > 32768) throw new Exception("Manifest exceeds 32 KiB");
                 output.write(buffer, 0, count);
             }
-            return new JSONObject(output.toString("UTF-8"));
+            JSONObject json = new JSONObject(output.toString("UTF-8"));
+            Log.i(TAG, "Manifest parsed successfully");
+            return json;
         } finally {
             if (input != null) try { input.close(); } catch (Exception ignored) {}
             if (connection != null) connection.disconnect();
@@ -132,20 +157,22 @@ final class OtaUpdater {
         return info.versionCode;
     }
 
-    private static void downloadAndVerify(String url, File destination, String expectedHash) throws Exception {
+    private static long downloadAndVerify(String url, File destination, String expectedHash) throws Exception {
         HttpURLConnection connection = null;
         InputStream input = null;
         OutputStream output = null;
         try {
+            Log.i(TAG, "Downloading APK from " + url);
             connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(READ_TIMEOUT_MS);
             connection.setInstanceFollowRedirects(true);
-            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
-                throw new Exception("APK download HTTP " + connection.getResponseCode());
-            }
-            long declaredLength = connection.getContentLengthLong();
-            if (declaredLength > MAX_APK_BYTES) throw new Exception("OTA APK exceeds size limit");
+            int status = connection.getResponseCode();
+            Log.i(TAG, "APK HTTP status=" + status);
+            if (status != HttpURLConnection.HTTP_OK) throw new Exception("APK download HTTP " + status);
+            int declaredLength = connection.getContentLength();
+            if (declaredLength > MAX_APK_BYTES) throw new Exception("APK exceeds 100 MiB limit");
+
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             input = connection.getInputStream();
             output = new FileOutputStream(destination);
@@ -154,19 +181,20 @@ final class OtaUpdater {
             int count;
             while ((count = input.read(buffer)) != -1) {
                 total += count;
-                if (total > MAX_APK_BYTES) throw new Exception("OTA APK exceeds size limit");
+                if (total > MAX_APK_BYTES) throw new Exception("APK exceeds 100 MiB limit");
                 digest.update(buffer, 0, count);
                 output.write(buffer, 0, count);
             }
             output.flush();
             if (total == 0 || (declaredLength > 0 && total != declaredLength)) {
-                throw new Exception("Incomplete OTA APK download");
+                throw new Exception("Incomplete APK: received=" + total + ", expected=" + declaredLength);
             }
             StringBuilder actual = new StringBuilder();
             for (byte value : digest.digest()) actual.append(String.format(Locale.US, "%02x", value & 0xff));
             if (!actual.toString().equals(expectedHash)) {
-                throw new Exception("OTA APK SHA-256 mismatch");
+                throw new Exception("SHA-256 mismatch; actual=" + actual);
             }
+            return total;
         } catch (Exception e) {
             //noinspection ResultOfMethodCallIgnored
             destination.delete();
@@ -178,28 +206,54 @@ final class OtaUpdater {
         }
     }
 
-    private static boolean installWithRoot(File apk) {
+    private static boolean installWithRoot(Context context, File apk) {
         Process process = null;
+        File output = new File(context.getCacheDir(), "ota-install.log");
         try {
             String path = apk.getAbsolutePath().replace("'", "'\\''");
             String command = "pm install -r '" + path + "'";
-            process = new ProcessBuilder("su", "-c", command).redirectErrorStream(true).start();
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            InputStream input = process.getInputStream();
-            byte[] buffer = new byte[1024];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            if (!process.waitFor(120, TimeUnit.SECONDS)) {
+            Log.i(TAG, "Starting root install; timeout=" + INSTALL_TIMEOUT_SECONDS + "s");
+            process = new ProcessBuilder("su", "-c", command)
+                .redirectErrorStream(true).redirectOutput(output).start();
+
+            // Output is redirected to a file, so a verbose/hung child cannot block this thread
+            // while we wait for the process timeout.
+            boolean finished = process.waitFor(INSTALL_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            if (!finished) {
+                Log.e(TAG, "Root install timed out; terminating process");
                 process.destroyForcibly();
+                boolean stopped = process.waitFor(5, TimeUnit.SECONDS);
+                Log.e(TAG, "Timed-out installer terminated=" + stopped
+                    + ", output=" + readText(output).trim());
                 return false;
             }
-            String result = output.toString("UTF-8");
-            Log.i(TAG, "pm install exit=" + process.exitValue() + " output=" + result);
-            return process.exitValue() == 0 && result.contains("Success");
+
+            String result = readText(output).trim();
+            int exitCode = process.exitValue();
+            Log.i(TAG, "pm install exit=" + exitCode + ", output=" + result);
+            return exitCode == 0 && result.contains("Success");
         } catch (Exception e) {
-            Log.w(TAG, "Root install failed", e);
-            if (process != null) process.destroy();
+            Log.e(TAG, "Root install exception: " + e.getMessage(), e);
+            if (process != null) process.destroyForcibly();
             return false;
+        }
+    }
+
+    private static String readText(File file) {
+        if (file == null || !file.isFile()) return "";
+        FileInputStream input = null;
+        try {
+            input = new FileInputStream(file);
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            byte[] buffer = new byte[2048];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            return output.toString("UTF-8");
+        } catch (Exception e) {
+            Log.w(TAG, "Could not read diagnostic output: " + e.getMessage());
+            return "";
+        } finally {
+            if (input != null) try { input.close(); } catch (Exception ignored) {}
         }
     }
 
