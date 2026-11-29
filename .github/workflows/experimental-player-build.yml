@@ -58,11 +58,11 @@ jobs:
                   git clone "$MEDIA_REPO" "$GITHUB_WORKSPACE/../media"
                   git -C "$GITHUB_WORKSPACE/../media" checkout --quiet "$MEDIA_REF"
 
-            - name: Build unsigned debug APK
+            - name: Build unsigned debug and OTA APK variants
               working-directory: apk
               run: |
                   chmod +x gradlew
-                  ./gradlew assembleDebug --no-daemon
+                  ./gradlew assembleDebug assembleOta --no-daemon
 
             - name: Upload experimental debug APK
               uses: actions/upload-artifact@v4

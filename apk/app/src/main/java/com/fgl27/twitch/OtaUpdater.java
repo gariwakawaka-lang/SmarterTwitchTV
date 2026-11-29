@@ -27,6 +27,9 @@ final class OtaUpdater {
     private static final String TAG = "SPTV-OTA";
     private static final String MANIFEST_URL =
         "https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/ota-latest/ota-manifest.json";
+    private static final String MAIN_APP_MANIFEST_URL =
+        "https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/ota-latest/main-app-manifest.json";
+    private static final String MAIN_APP_PACKAGE = "com.gariwakawaka.smarterpurpletv";
     private static final int CONNECT_TIMEOUT_MS = 30000;
     private static final int READ_TIMEOUT_MS = 180000;
     private static final int APK_DOWNLOAD_ATTEMPTS = 3;
@@ -59,7 +62,8 @@ final class OtaUpdater {
             long localCode = installedVersion(app);
             Log.i(TAG, "Versions: installed=" + localCode + ", remote=" + remoteCode);
             if (remoteCode <= localCode) {
-                Log.i(TAG, "No update available");
+                Log.i(TAG, "OTA updater is current; checking the main SmarterPurpleTV app");
+                updateMainApp(app, activity, guard, rootGranted);
                 return;
             }
 
@@ -86,8 +90,12 @@ final class OtaUpdater {
                 return;
             }
 
-            Log.w(TAG, "Root installation unavailable or failed; opening Android installer");
-            showToast(activity, "Не удалось установить через Magisk. Открываю системный установщик.");
+            Log.w(TAG, "Root installation unavailable or failed; using the Android package installer");
+            if (!rootGranted) {
+                showToast(activity, "Magisk не предоставил root-доступ. Открываю системный установщик APK.");
+            } else {
+                showToast(activity, "Root-установка не прошла. Открываю системный установщик APK.");
+            }
             stage = "system-installer";
             if (!Tools.installPackage(activity, apk.getAbsolutePath())) {
                 Log.e(TAG, "System installer could not be opened");
@@ -97,6 +105,65 @@ final class OtaUpdater {
             Log.e(TAG, "OTA failed at stage=" + stage + ": " + e.getMessage(), e);
             showToast(activity, "Ошибка OTA на этапе " + stage + ". Подробности: журнал SPTV-OTA.");
         }
+    }
+
+    private static void updateMainApp(Context app, Context activity, InstallGuard guard, boolean rootGranted) throws Exception {
+        JSONObject manifest = readManifest(MAIN_APP_MANIFEST_URL);
+        String packageName = manifest.getString("packageName");
+        if (!MAIN_APP_PACKAGE.equals(packageName)) {
+            throw new Exception("Unexpected main-app package: " + packageName);
+        }
+
+        long remoteCode = manifest.getLong("versionCode");
+        long localCode;
+        try {
+            localCode = installedVersion(app, packageName);
+        } catch (PackageManager.NameNotFoundException missing) {
+            localCode = 0;
+        }
+        Log.i(TAG, "Main app versions: installed=" + localCode + ", remote=" + remoteCode);
+        if (remoteCode <= localCode) {
+            Log.i(TAG, "Main SmarterPurpleTV app is current");
+            return;
+        }
+
+        String apkUrl = manifest.getString("apkUrl");
+        String expectedHash = manifest.getString("sha256").toLowerCase(Locale.US);
+        if (!apkUrl.startsWith("https://")) throw new Exception("Main APK URL must use HTTPS");
+        if (!expectedHash.matches("[0-9a-f]{64}")) throw new Exception("Invalid main-app SHA-256 in manifest");
+
+        File apk = new File(app.getCacheDir(), "main-app-update.apk");
+        long downloadedBytes = downloadAndVerify(apkUrl, apk, expectedHash);
+        Log.i(TAG, "Main APK verified: bytes=" + downloadedBytes + ", sha256=" + expectedHash);
+
+        if (!guard.canInstall()) {
+            Log.i(TAG, "Main-app install deferred: player is active");
+            showToast(activity, "Обновление SmarterPurpleTV скачано. Установится при следующем запуске без активного стрима.");
+            return;
+        }
+
+        if (rootGranted && installWithRoot(app, apk)) {
+            Log.i(TAG, "Main SmarterPurpleTV installation succeeded; target version=" + remoteCode);
+            showToast(activity, "SmarterPurpleTV обновлено до версии 3.0." + remoteCode);
+            return;
+        }
+
+        Log.w(TAG, "Main-app root installation unavailable or failed; using Android package installer");
+        if (!rootGranted) {
+            showToast(activity, "Magisk не предоставил root-доступ. Открываю установщик SmarterPurpleTV.");
+        } else {
+            showToast(activity, "Root-установка SmarterPurpleTV не прошла. Открываю системный установщик.");
+        }
+        if (!Tools.installPackage(activity, apk.getAbsolutePath())) {
+            throw new Exception("Could not open installer for main SmarterPurpleTV APK");
+        }
+    }
+
+    private static long installedVersion(Context context, String packageName) throws PackageManager.NameNotFoundException {
+        PackageInfo info = context.getPackageManager().getPackageInfo(packageName, 0);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) return info.getLongVersionCode();
+        //noinspection deprecation
+        return info.versionCode;
     }
 
     private static boolean requestRoot(Context context) {
@@ -122,11 +189,15 @@ final class OtaUpdater {
     }
 
     private static JSONObject readManifest() throws Exception {
+        return readManifest(MANIFEST_URL);
+    }
+
+    private static JSONObject readManifest(String manifestUrl) throws Exception {
         HttpURLConnection connection = null;
         InputStream input = null;
         try {
-            Log.i(TAG, "Fetching manifest: " + MANIFEST_URL);
-            connection = (HttpURLConnection) new URL(MANIFEST_URL).openConnection();
+            Log.i(TAG, "Fetching manifest: " + manifestUrl);
+            connection = (HttpURLConnection) new URL(manifestUrl).openConnection();
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(READ_TIMEOUT_MS);
             connection.setInstanceFollowRedirects(true);
@@ -155,11 +226,10 @@ final class OtaUpdater {
     }
 
     private static long installedVersion(Context context) throws PackageManager.NameNotFoundException {
-        PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) return info.getLongVersionCode();
-        //noinspection deprecation
-        return info.versionCode;
+        return installedVersion(context, context.getPackageName());
     }
+
+
 
     private static long downloadAndVerify(String url, File destination, String expectedHash) throws Exception {
         Exception lastError = null;
