@@ -1,0 +1,137 @@
+name: Build signed Android TV OTA
+
+# Feature-branch runs build test artifacts only. A version bump merged to
+# master publishes the signed APK and manifest to the live ota-latest channel.
+on:
+    workflow_dispatch:
+    push:
+        branches:
+            - master
+        paths:
+            - apk/versions.gradle
+
+permissions:
+    contents: write
+
+concurrency:
+    group: sptv-ota-release
+    cancel-in-progress: false
+
+env:
+    MEDIA_REPO: https://github.com/fgl27/media
+    MEDIA_REF: 4d0e6705a28d55c82787ed4c2870dd3efa8b5749
+    BUILD_TOOLS: 35.0.0
+    KEY_ALIAS: sptv
+
+jobs:
+    ota:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Read version
+              id: version
+              run: |
+                  code=$(grep -oP 'publishVersionCode:\s*\K[0-9]+' apk/versions.gradle)
+                  echo "code=$code" >> "$GITHUB_OUTPUT"
+                  echo "apk=SmarterPurpleTV_OTA.apk" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+
+            - name: Run regression tests and build web assets
+              run: |
+                  npm install --no-audit --no-fund
+                  for t in chat-multi chat-optimization player-ui grid-window navigation raid remote-input search-navigation ui-focus update following phonechat-collector phonechat; do
+                      node "release/scripts/${t}-tests.js"
+                  done
+                  node release/scripts/maker.js jsh
+                  node release/scripts/maker.js
+
+            - name: Embed the tested web bundle into the OTA APK
+              run: |
+                  rm -rf apk/app/src/main/assets/release
+                  mkdir -p apk/app/src/main/assets/release
+                  rsync -a --exclude temp_maker/ release/ apk/app/src/main/assets/release/
+
+            - uses: actions/setup-java@v4
+              with:
+                  distribution: temurin
+                  java-version: 21
+
+            - uses: android-actions/setup-android@v3
+              with:
+                  packages: platform-tools
+
+            - name: Install Android SDK packages and media dependency
+              run: |
+                  sdkmanager "platforms;android-35" "build-tools;${BUILD_TOOLS}"
+                  git clone "$MEDIA_REPO" "$GITHUB_WORKSPACE/../media"
+                  git -C "$GITHUB_WORKSPACE/../media" checkout --quiet "$MEDIA_REF"
+
+            - name: Build OTA variant
+              working-directory: apk
+              run: |
+                  chmod +x gradlew
+                  ./gradlew assembleOta --no-daemon
+
+            - name: Sign APK with the permanent release key
+              env:
+                  SPTV_KEYSTORE_BASE64: ${{ secrets.SPTV_KEYSTORE_BASE64 }}
+                  SPTV_KEYSTORE_PASSWORD: ${{ secrets.SPTV_KEYSTORE_PASSWORD }}
+                  SPTV_KEY_PASSWORD: ${{ secrets.SPTV_KEY_PASSWORD }}
+              run: |
+                  if [ -z "$SPTV_KEYSTORE_BASE64" ] || [ -z "$SPTV_KEYSTORE_PASSWORD" ] || [ -z "$SPTV_KEY_PASSWORD" ]; then
+                      echo "::error::Permanent signing secrets are missing."
+                      exit 1
+                  fi
+                  bt="$ANDROID_HOME/build-tools/${BUILD_TOOLS}"
+                  ks="$RUNNER_TEMP/sptv-release.jks"
+                  echo "$SPTV_KEYSTORE_BASE64" | base64 -d > "$ks"
+                  "$bt/zipalign" -p -f 4 apk/app/build/outputs/apk/ota/app-ota-unsigned.apk "$RUNNER_TEMP/ota-aligned.apk"
+                  "$bt/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" \
+                      --ks-pass env:SPTV_KEYSTORE_PASSWORD --key-pass env:SPTV_KEY_PASSWORD \
+                      --out "SmarterPurpleTV_OTA.apk" "$RUNNER_TEMP/ota-aligned.apk"
+                  "$bt/apksigner" verify --verbose "SmarterPurpleTV_OTA.apk"
+                  sha256sum "SmarterPurpleTV_OTA.apk" | tee ota-sha256.txt
+                  rm -f "$ks"
+
+            - name: Publish live OTA channel
+              if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  code="${{ steps.version.outputs.code }}"
+                  hash=$(awk '{print $1}' ota-sha256.txt)
+                  cat > ota-manifest.json <<EOF
+                  {
+                    "versionCode": $code,
+                    "apkUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/ota-latest/SmarterPurpleTV_OTA.apk",
+                    "sha256": "$hash"
+                  }
+                  EOF
+                  gh release upload ota-latest SmarterPurpleTV_OTA.apk ota-manifest.json --clobber
+
+            - name: Create test manifest (not published)
+              run: |
+                  code="${{ steps.version.outputs.code }}"
+                  hash=$(awk '{print $1}' ota-sha256.txt)
+                  cat > ota-manifest-test.json <<EOF
+                  {
+                    "versionCode": $code,
+                    "apkUrl": "artifact-only",
+                    "sha256": "$hash"
+                  }
+                  EOF
+                  cat ota-manifest-test.json
+
+            - name: Upload test APK artifact only
+              uses: actions/upload-artifact@v4
+              with:
+                  name: SmarterPurpleTV-OTA-test-v${{ steps.version.outputs.code }}
+                  path: |
+                      SmarterPurpleTV_OTA.apk
+                      ota-manifest-test.json
+                      ota-sha256.txt
+                  retention-days: 30

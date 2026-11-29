@@ -21,6 +21,7 @@
 package com.fgl27.twitch;
 
 import android.Manifest;
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.Activity;
@@ -53,6 +54,7 @@ import android.view.ViewGroup;
 import android.view.ViewGroup.LayoutParams;
 import android.view.WindowManager;
 import android.view.animation.LinearInterpolator;
+import android.view.animation.DecelerateInterpolator;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.SslErrorHandler;
@@ -221,6 +223,8 @@ public class PlayerActivity extends Activity {
     private FrameLayout.LayoutParams[] MultiStreamPlayerViewLayout;
     //the default size for the side panel players
     private FrameLayout.LayoutParams PlayerViewSidePanel;
+    private ValueAnimator SidePanelLayoutAnimator;
+    private boolean SidePanelPreviewSwapPending;
     private FrameLayout.LayoutParams PlayerViewScreensLayout;
     //Base frame holders
     private FrameLayout PreviewHolder;
@@ -488,6 +492,13 @@ public class PlayerActivity extends Activity {
             DeviceRam = Tools.DeviceRam(this);
 
             initializeWebview();
+
+            // Only the permanently signed OTA package checks the fork's private update channel.
+            // Wait until startup settles; if a stream is active when the APK finishes downloading,
+            // leave it untouched and retry on the next app launch.
+            if (BuildConfig.APPLICATION_ID.endsWith(".ota")) {
+                OtaUpdater.start(this, () -> PlayerObj[0].player == null && !IsStopped);
+            }
 
             StopNotificationService();
 
@@ -1114,6 +1125,44 @@ public class PlayerActivity extends Activity {
         if (IsInAutoMode) {
             PlayerObjUpdateTrackSelector(0, 0);
         }
+    }
+
+    // Move the existing main PlayerView into the feed preview slot.
+    // This deliberately changes the existing view's bounds once. It does NOT create,
+    // swap, or restart a second player, and it avoids repeated SurfaceView relayouts
+    // that can make Android TV render the video as if a new player was starting.
+    private void animatePlayerViewSidePanel(boolean toSidePanel) {
+        if (PlayerObj[0].playerView == null || PlayerObj[0].player == null) return;
+        if (toSidePanel && PlayerViewSidePanel == null) return;
+
+        if (SidePanelLayoutAnimator != null) {
+            SidePanelLayoutAnimator.cancel();
+            SidePanelLayoutAnimator = null;
+        }
+
+        final PlayerView playerView = PlayerObj[0].playerView;
+
+        if (toSidePanel) {
+            VideoWebHolder.bringChildToFront(VideoHolder);
+            playerView.setKeepContentOnPlayerReset(true);
+            playerView.setLayoutParams(new FrameLayout.LayoutParams(PlayerViewSidePanel));
+            PlayerObj[0].isScreenPreview = true;
+            return;
+        }
+
+        if (SidePanelPreviewSwapPending) {
+            SidePanelPreviewSwapPending = false;
+            Clear_PreviewPlayer();
+        }
+
+        playerView.setKeepContentOnPlayerReset(false);
+        playerView.setLayoutParams(new FrameLayout.LayoutParams(PlayerViewDefaultSize));
+        PlayerObj[0].isScreenPreview = false;
+        PlayerObj[0].Type = 1;
+        if (PlayerObj[0].player != null) {
+            LoadUrlWebView("javascript:smartTwitchTV.Play_UpdateDuration(" + PlayerObj[0].player.getDuration() + ")");
+        }
+        MainThreadHandler.postDelayed(() -> VideoWebHolder.bringChildToFront(mWebView), 100);
     }
 
     private void updateVideSizePP(boolean FullScreen) {
@@ -3392,9 +3441,21 @@ public class PlayerActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void AnimatePlayerViewSidePanel(boolean toSidePanel) {
+            runOnUiThread(() -> animatePlayerViewSidePanel(toSidePanel));
+        }
+
+        @JavascriptInterface
         public void StartSidePanelPlayer(String uri, String mainPlaylistString) {
             runOnUiThread(() -> {
-                PlayerObj[0].mediaSources = Tools.buildMediaSource(
+                if (PlayerViewSidePanel == null) return;
+
+                // Prepare the next channel on the existing feed player. The main player
+                // keeps rendering the current stream until the new player renders a frame.
+                SidePanelPreviewSwapPending = false;
+                if (PlayerObj[4].player != null) Clear_PreviewPlayer();
+
+                PlayerObj[4].mediaSources = Tools.buildMediaSource(
                     Uri.parse(uri),
                     mWebViewContext,
                     1,
@@ -3404,12 +3465,20 @@ public class PlayerActivity extends Activity {
                     userAgent
                 );
 
+                Set_PlayerObj(false, 1, 0, 1, 4);
+                PlayerObj[4].playerView.setLayoutParams(new FrameLayout.LayoutParams(PlayerViewSidePanel));
+                PlayerObj[4].playerView.setTranslationX(ScreenSize.x * 2f);
+                PlayerObj[4].playerView.setVisibility(View.VISIBLE);
+
+                // Match the established feed-preview SurfaceView ordering on Android TV.
+                if (IsUsingSurfaceView) {
+                    SurfaceView previewSurface = (SurfaceView) PlayerObj[4].playerView.getVideoSurfaceView();
+                    if (previewSurface != null) previewSurface.setZOrderMediaOverlay(true);
+                }
+
                 VideoWebHolder.bringChildToFront(VideoHolder);
-                PlayerObj[0].playerView.setLayoutParams(PlayerViewSidePanel);
-
-                Set_PlayerObj(true, 1, 0, 0, 0);
-
-                SetupPlayer(0);
+                SidePanelPreviewSwapPending = true;
+                SetupPlayer(4);
             });
         }
 
@@ -4018,6 +4087,24 @@ public class PlayerActivity extends Activity {
         }
 
         @Override
+        public void onRenderedFirstFrame() {
+            if (position != 4 || !SidePanelPreviewSwapPending) return;
+
+            MainThreadHandler.post(() -> {
+                if (!SidePanelPreviewSwapPending || PlayerObj[4].player == null) return;
+
+                SidePanelPreviewSwapPending = false;
+                PlayerObj[4].playerView.setTranslationX(0f);
+
+                // ReUsePlayer transfers the ready decoder to the main PlayerView and
+                // releases the previous stream only after the new frame is available.
+                ReUsePlayer(0);
+                PlayerObj[0].playerView.setKeepContentOnPlayerReset(true);
+                LoadUrlWebView("javascript:Sidepannel_OnPreviewReady()");
+            });
+        }
+
+        @Override
         public void onIsPlayingChanged(boolean isPlaying) {
             PlayerObj[position].IsPlaying = isPlaying;
         }
@@ -4096,6 +4183,11 @@ public class PlayerActivity extends Activity {
         @Override
         public void onPlayerError(@NonNull PlaybackException e) {
             Tools.recordException(TAG, "onPlayerError pos " + position + " e.errorCode " + e.errorCode + " e ", e);
+
+            if (position == 4 && SidePanelPreviewSwapPending) {
+                SidePanelPreviewSwapPending = false;
+                LoadUrlWebView("javascript:Sidepannel_OnPreviewError()");
+            }
 
             PlayerEventListenerCheckCounter(position, 1, e.errorCode); //player_Error
         }

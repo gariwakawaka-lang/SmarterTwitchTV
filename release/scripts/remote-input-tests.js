@@ -327,46 +327,84 @@ function mockParent() {
 const originalParent = mockParent();
 const playerScene = mockParent();
 const followingSibling = {parentNode: null};
-const overlayElement = {
-    parentNode: null,
-    style: {
-        position: '', top: '', left: '', width: '', height: '',
-        transform: 'translateY(-100%)', zIndex: '', pointerEvents: '', opacity: '', background: '#0b0a0e'
-    }
-};
-Object.defineProperty(overlayElement, 'nextSibling', {
-    get() {
-        const siblings = this.parentNode ? this.parentNode.children : [];
-        return siblings[siblings.indexOf(this) + 1] || null;
-    }
+function mockOverlayElement(parent, styles) {
+    const element = {parentNode: null, style: styles};
+    Object.defineProperty(element, 'nextSibling', {
+        get() {
+            const siblings = this.parentNode ? this.parentNode.children : [];
+            return siblings[siblings.indexOf(this) + 1] || null;
+        }
+    });
+    if (parent) parent.appendChild(element);
+    return element;
+}
+const overlayElement = mockOverlayElement(originalParent, {
+    position: '', top: '', left: '', width: '', height: '',
+    transform: 'translateY(-100%)', zIndex: '', pointerEvents: '', opacity: '', background: '#0b0a0e'
 });
-originalParent.appendChild(overlayElement);
+overlayElement.children = [];
+overlayElement.appendChild = function (node) {
+    if (node.parentNode) {
+        const old = node.parentNode.children;
+        const index = old.indexOf(node);
+        if (index >= 0) old.splice(index, 1);
+    }
+    this.children.push(node);
+    node.parentNode = this;
+};
+const panelElement = mockOverlayElement(overlayElement, {
+    position: '', top: '', left: '', width: '240px', height: '100%',
+    transform: 'translateX(-100%)', zIndex: '', pointerEvents: '', opacity: '', background: '#111'
+});
 originalParent.appendChild(followingSibling);
 Object.assign(s, {
     Sidepannel_scenefeed: overlayElement,
+    Sidepannel_SidepannelDoc: panelElement,
     Sidepannel_PlayerOverlayState: null,
     Main_Scene2Doc: playerScene
 });
-check(s.Sidepannel_SetPlayerOverlay(true), 'player feed overlay moves into scene2');
+check(s.Sidepannel_SetPlayerOverlay(true), 'player feed subtree moves into scene2');
 check(overlayElement.parentNode === playerScene, 'player feed is no longer trapped in hidden scene1');
+check(panelElement.parentNode === overlayElement, 'channel rail remains inside its original feed container');
 check(
     overlayElement.style.transform === 'none' &&
     overlayElement.style.top === '0' &&
-    overlayElement.style.zIndex === '40' &&
+    overlayElement.style.zIndex === '50' &&
     overlayElement.style.background === 'transparent',
-    'player feed overlay is placed visibly above the video without painting over it'
+    'complete feed subtree is placed above the video without painting over it'
 );
-check(s.Sidepannel_SetPlayerOverlay(false), 'closing the panel restores the feed overlay');
+check(
+    panelElement.style.transform === 'translateX(-100%)' &&
+    panelElement.style.width === '240px' &&
+    panelElement.style.zIndex === '',
+    'channel rail keeps its original slide transform and dimensions'
+);
+check(s.Sidepannel_SetPlayerOverlay(false), 'closing the panel restores the feed subtree');
 check(overlayElement.parentNode === originalParent, 'feed DOM returns to its original scene1 parent');
+check(panelElement.parentNode === overlayElement, 'channel rail remains nested in the feed after restoration');
 check(
     overlayElement.style.transform === 'translateY(-100%)' &&
     overlayElement.style.position === '' &&
     overlayElement.style.zIndex === '' &&
-    overlayElement.style.background === '#0b0a0e',
-    'original feed layout styles are restored'
+    overlayElement.style.background === '#0b0a0e' &&
+    panelElement.style.transform === 'translateX(-100%)' &&
+    panelElement.style.width === '240px' &&
+    panelElement.style.position === '' &&
+    panelElement.style.zIndex === '' &&
+    panelElement.style.background === '#111',
+    'original feed and nested channel rail layout styles are preserved'
 );
 
-/* In player-feed preview mode, Back and Right both activate the selected channel. */
+/* Repeated open/close cycles must not lose the original DOM parent or accumulate overlay state. */
+for (let cycle = 0; cycle < 50; cycle++) {
+    check(s.Sidepannel_SetPlayerOverlay(true), 'stress cycle ' + cycle + ' opens the feed overlay');
+    check(overlayElement.parentNode === playerScene, 'stress cycle ' + cycle + ' reparents the feed into scene2');
+    check(s.Sidepannel_SetPlayerOverlay(false), 'stress cycle ' + cycle + ' closes the feed overlay');
+    check(overlayElement.parentNode === originalParent && s.Sidepannel_PlayerOverlayState === null,
+        'stress cycle ' + cycle + ' restores the original parent and clears overlay state');
+}
+
+/* In player-feed mode, Back and Right close the panel; OK is explicit channel selection. */
 const sideHandlerAst = UglifyJS.parse(fs.readFileSync('app/specific/Sidepannel.js', 'utf8'));
 const sideHandlerNode = sideHandlerAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_handleKeyDown');
 assert.ok(sideHandlerNode, 'Sidepannel_handleKeyDown exists');
@@ -381,149 +419,235 @@ Object.assign(s, {
     Sidepannel_userLiveKeyRight: () => {}
 });
 s.Sidepannel_handleKeyDown({keyCode: 8});
-check(selectedStreamActivations === 1 && playerFeedCloses === 0, 'Back activates the stream selected in player preview');
+check(selectedStreamActivations === 0 && playerFeedCloses === 1, 'Back closes player feed without requesting another stream');
 s.Sidepannel_handleKeyDown({keyCode: 39});
-check(selectedStreamActivations === 2 && playerFeedCloses === 0, 'Right activates the stream selected in player preview');
+check(selectedStreamActivations === 0 && playerFeedCloses === 2, 'Right closes player feed without requesting another stream');
 s.Sidepannel_PlayerMode = false;
 
-/* Player overlay shows only the vertical stream list; hide the browse-scene preview card. */
-const updateThumbNode = sideAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_UpdateThumb');
-assert.ok(updateThumbNode, 'Sidepannel_UpdateThumb exists in production source');
-let thumbHidden = false,
-    thumbDetailsUpdated = false;
-Object.assign(s, {
+/* Stress the actual production panel key handler: repeated arrows wrap focus only and never request playback. */
+const navStressSandbox = {};
+vm.createContext(navStressSandbox);
+vm.runInContext(fs.readFileSync('app/general/TVKeyValue.js', 'utf8'), navStressSandbox);
+let navFocusMoves = 0,
+    navPreviewRequests = 0;
+Object.assign(navStressSandbox, {
     Sidepannel_PlayerMode: true,
-    Sidepannel_PreviewSelectionGeneration: 0,
-    Sidepannel_ThumbDoc: {},
-    Sidepannel_isShowingUserLive: () => true,
-    Main_isStopped: false,
-    Main_IsOn_OSInterface: true,
-    Settings_Obj_default: () => true,
-    Sidepannel_ObjNotNull: () => true,
-    UserLiveFeedobj_UserLivePos: 0,
+    Sidepannel_ChangeFocusAnimationFinished: true,
     Sidepannel_PosFeed: 0,
-    UserLiveFeed_DataObj: [[(function () { const row = []; row[14] = 'preview-channel'; return row; })()]],
-    Play_PreviewId: null,
-    Play_PreviewVideoEnded: false,
-    Main_A_equals_B: (a, b) => a === b,
-    Sidepannel_CheckIfIsLiveStart: () => { s.previewStarted = true; },
-    Main_AddClassWithEle: () => {},
-    Main_RemoveClassWithEle: (element, className) => { if (element === s.Sidepannel_ThumbDoc && className === 'opacity_zero') thumbHidden = true; },
-    Sidepannel_UpdateThumbDiv: () => { thumbDetailsUpdated = true; }
+    Sidepannel_GetVisibleFeedSize: () => 5,
+    UserLiveFeed_loadingData: [false],
+    UserLiveFeedobj_UserLivePos: 0,
+    Sidepannel_RemoveFocusFeed: () => { navFocusMoves++; },
+    Sidepannel_AddFocusLiveFeed: () => { navFocusMoves++; },
+    Sidepannel_CheckIfIsLive: () => { navPreviewRequests++; },
+    PlayHLS_GetPlayListAsync: () => { navPreviewRequests++; }
 });
-vm.runInContext(updateThumbNode.print_to_string(), s);
-s.Sidepannel_UpdateThumb();
-check(thumbHidden && thumbDetailsUpdated, 'player mode keeps stream description visible below the native preview');
-check(s.previewStarted, 'player mode starts native stream preview while browsing the feed');
+vm.runInContext(sideHandlerNode.print_to_string(), navStressSandbox);
+for (let key = 0; key < 100; key++) navStressSandbox.Sidepannel_handleKeyDown({keyCode: navStressSandbox.KEY_DOWN});
+for (let key = 0; key < 100; key++) navStressSandbox.Sidepannel_handleKeyDown({keyCode: navStressSandbox.KEY_UP});
+check(navStressSandbox.Sidepannel_PosFeed === 0, '200 rapid D-pad repeats wrap the five-card focus back to its starting item');
+check(navFocusMoves === 400, 'every rapid arrow repeat moves focus without losing the navigation owner');
+check(navPreviewRequests === 0, 'rapid player-feed navigation never starts playlist or preview work');
 
-
-/* Player-mode feed cleanup must not clear PlayerObj[0] unless a native preview
- * actually replaced the main stream, and must reload the saved stream afterward. */
-const sidePanelAst = UglifyJS.parse(fs.readFileSync('app/specific/Sidepannel.js', 'utf8'));
-function sidePanelFunction(name) {
-    const node = sidePanelAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === name);
-    assert.ok(node, name + ' exists in production source');
-    return node.print_to_string();
-}
-vm.runInContext([
-    sidePanelFunction('Sidepannel_CheckIfIsLiveSTop'),
-    sidePanelFunction('Sidepannel_ClosePlayerFeed')
-].join(';'), s);
-let clearedSidePanelPlayers = 0,
-    restoredMainStreams = 0;
-Object.assign(s, {
-    Main_clearTimeout: () => {},
-    Sidepannel_CheckIfIsLiveStartId: null,
-    Sidepannel_UpdateSinceId: null,
-    Main_IsOn_OSInterface: true,
-    Sidepannel_PlayerMode: true,
-    Sidepannel_PreviewSelectionGeneration: 0,
-    Play_PreviewId: null,
-    OSInterface_ClearSidePanelPlayer: () => { clearedSidePanelPlayers++; },
-    Play_CheckIfIsLiveCleanEnd: () => { s.Play_PreviewId = null; },
-    Sidepannel_HideWarningDialog: () => {},
-    Sidepannel_Hide: () => s.Sidepannel_CheckIfIsLiveSTop(),
-    Main_addEventListener: () => {},
-    Play_isOn: true,
-    Main_isStopped: false,
-    Play_Resume: () => { restoredMainStreams++; }
+/* The LEFT event that opens player-mode feed must not leak to the old player key handler. */
+const mainKeyAst = UglifyJS.parse(fs.readFileSync('app/specific/Sidepannel.js', 'utf8'));
+const mainKeyNode = mainKeyAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_handleKeyDownMain');
+assert.ok(mainKeyNode, 'Sidepannel_handleKeyDownMain exists');
+const mainKeySandbox = {};
+vm.createContext(mainKeySandbox);
+vm.runInContext(fs.readFileSync('app/general/TVKeyValue.js', 'utf8'), mainKeySandbox);
+let openingFeedCalls = 0,
+    openingEventPrevented = false,
+    openingEventStopped = false;
+Object.assign(mainKeySandbox, {
+    KEY_3: 51,
+    KEY_LEFT: 37,
+    AddUser_UserHasToken: () => true,
+    KickUser_IsKickOnly: () => false,
+    Main_removeEventListener: () => {},
+    Sidepannel_StartFeed: () => { openingFeedCalls++; },
+    Sidepannel_MainKeyLeft: () => { mainKeySandbox.Sidepannel_StartFeed(); }
 });
-s.Sidepannel_ClosePlayerFeed();
-check(clearedSidePanelPlayers === 0, 'Back without a started preview does not clear the main video player');
-check(restoredMainStreams === 0, 'Back without a preview leaves the existing stream untouched');
-s.Sidepannel_PlayerMode = true;
-s.Play_PreviewId = 'preview-channel';
-s.Sidepannel_ClosePlayerFeed();
-check(clearedSidePanelPlayers === 1, 'closing a started preview clears its native preview player');
-check(restoredMainStreams === 1, 'closing a started preview reloads the original live stream');
-
-/* Side-by-side layout changes send exactly one native video resize command. */
-const playLayoutAst = UglifyJS.parse(fs.readFileSync('app/specific/PlayEtc.js', 'utf8'));
-function playLayoutFunction(name) {
-    const node = playLayoutAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === name);
-    assert.ok(node, name + ' exists in production source');
-    return node.print_to_string();
-}
-const layoutSandbox = {};
-vm.createContext(layoutSandbox);
-let layoutResizeCalls = 0,
-    sideBySideSkipResize = null,
-    storedChatLayout = 0,
-    restoredChatLayout = 0;
-Object.assign(layoutSandbox, {
-    Play_isFullScreen: false,
-    Play_isFullScreenOld: true,
-    Play_StoreChatFullScreen: () => { storedChatLayout++; },
-    Play_ResStoreChatFullScreen: () => { restoredChatLayout++; },
-    Play_SetChatSideBySide: skip => { sideBySideSkipResize = skip; },
-    Main_IsOn_OSInterface: true,
-    PlayExtra_PicturePicture: false,
-    OSInterface_mupdatesize: () => { layoutResizeCalls++; },
-    OSInterface_mupdatesizePP: () => { layoutResizeCalls++; },
-    Main_setItem: () => {}
+vm.runInContext(mainKeyNode.print_to_string(), mainKeySandbox);
+mainKeySandbox.Sidepannel_handleKeyDownMain({
+    keyCode: 37,
+    preventDefault: () => { openingEventPrevented = true; },
+    stopImmediatePropagation: () => { openingEventStopped = true; }
 });
-vm.runInContext(playLayoutFunction('Play_SetFullScreen'), layoutSandbox);
-layoutSandbox.Play_SetFullScreen(false);
-check(layoutResizeCalls === 1 && sideBySideSkipResize === true, 'RIGHT side-by-side transition resizes the native video surface exactly once');
-check(storedChatLayout === 1, 'entering side-by-side mode stores the previous chat layout');
-layoutSandbox.Play_isFullScreen = true;
-layoutSandbox.Play_SetFullScreen(true);
-check(layoutResizeCalls === 2 && restoredChatLayout === 1, 'restoring full-screen mode also sends only one native resize command');
+check(openingFeedCalls === 1 && openingEventPrevented && openingEventStopped,
+    'opening LEFT is consumed before the legacy player handler can process the same key event');
 
-/* A new preview request keeps the currently playing preview alive and tags its callback
- * with the current selection generation so late responses can be ignored. */
+/* Player-feed browsing must never start a second stream preview. The main player
+ * is only resized; explicit OK is the sole action that may request another stream. */
 const previewAst = UglifyJS.parse(fs.readFileSync('app/specific/Sidepannel.js', 'utf8'));
-function previewFunction(name) {
+const previewFunction = name => {
     const node = previewAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === name);
     assert.ok(node, name + ' exists in production source');
     return node.print_to_string();
-}
+};
+
 const previewSandbox = {};
 vm.createContext(previewSandbox);
-let previewRequest = null;
+vm.runInContext(fs.readFileSync('app/general/TVKeyValue.js', 'utf8'), previewSandbox);
+let previewRequests = 0;
 Object.assign(previewSandbox, {
-    Sidepannel_PreviewSelectionGeneration: 42,
+    Sidepannel_PlayerMode: true,
+    Sidepannel_CheckIfIsLiveStartId: null,
+    Sidepannel_ManualPreviewPending: false,
+    Main_clearTimeout: () => {},
     Main_IsOn_OSInterface: true,
-    Main_isStopped: false,
-    Sidepannel_ObjNotNull: () => true,
-    Sidepannel_isShowingUserLive: () => true,
-    UserLiveFeedobj_UserLivePos: 0,
-    Sidepannel_PosFeed: 0,
-    UserLiveFeed_DataObj: [[(function () { const row = []; row[14] = 'new-channel'; return row; })()]],
-    PlayHLS_Id: () => 'new-channel',
-    PlayHLS_GetPlayListAsync: (...args) => { previewRequest = args; },
-    Play_PreviewId: 'old-playing-channel',
-    Play_CheckIfIsLiveCleanEnd: () => { throw new Error('preview must not be cleared before the new playlist is ready'); }
+    PlayHLS_GetPlayListAsync: () => { previewRequests++; }
 });
-vm.runInContext(
-    previewFunction('Sidepannel_CheckIfIsLive') + ';' + previewFunction('Sidepannel_CheckIfIsLiveResult'),
-    previewSandbox
-);
+vm.runInContext(previewFunction('Sidepannel_CheckIfIsLive'), previewSandbox);
 previewSandbox.Sidepannel_CheckIfIsLive();
-check(previewSandbox.Play_PreviewId === 'old-playing-channel', 'current preview remains active while the next playlist is loading');
-check(previewRequest && previewRequest[3] === 42, 'playlist request carries the current preview-selection generation');
-previewSandbox.Sidepannel_CheckIfIsLiveResult('not-json', 41, 0);
-check(true, 'late preview response from an old selection is ignored before parsing');
+previewSandbox.Sidepannel_CheckIfIsLive(true);
+check(previewRequests === 0, 'player-mode browsing never starts a preview playlist, even for an old manual request');
+check(previewSandbox.Sidepannel_ManualPreviewPending === false, 'player-mode browsing never enters the manual preview state');
+
+/* OK delegates to the single explicit stream-selection path. */
+const enterSandbox = {};
+vm.createContext(enterSandbox);
+vm.runInContext(fs.readFileSync('app/general/TVKeyValue.js', 'utf8'), enterSandbox);
+let explicitSelection = 0;
+Object.assign(enterSandbox, {
+    Sidepannel_PlayerMode: true,
+    UserLiveFeed_loadingData: [false],
+    UserLiveFeedobj_UserLivePos: 0,
+    Sidepannel_ObjNotNull: () => true,
+    Sidepannel_ClosePlayerFeed: openSelected => { if (openSelected) explicitSelection++; }
+});
+vm.runInContext(previewFunction('Sidepannel_userLiveKeyEnter'), enterSandbox);
+enterSandbox.Sidepannel_userLiveKeyEnter();
+check(explicitSelection === 1, 'OK is the only player-mode action that can select another stream');
+
+/* Closing without selection restores the existing main player and does not reopen it. */
+const closeSandbox = {};
+vm.createContext(closeSandbox);
+let restoredPlayer = 0,
+    reopenedStream = 0;
+Object.assign(closeSandbox, {
+    Sidepannel_PosFeed: 0,
+    Sidepannel_ObjNotNullPos: () => true,
+    Sidepannel_GetObjPos: () => { const row = []; row[14] = 'same-channel'; return row; },
+    Play_data: {data: (() => { const row = []; row[14] = 'same-channel'; return row; })()},
+    Main_A_equals_B: (a, b) => a === b,
+    Main_clearTimeout: () => {},
+    Sidepannel_PreviewMoveTimeoutId: null,
+    Sidepannel_CheckIfIsLiveStartId: null,
+    Sidepannel_PendingPreview: null,
+    Sidepannel_ManualPreviewPending: false,
+    Sidepannel_PreviewPos: -1,
+    Sidepannel_PreviewSelectionGeneration: 41,
+    Sidepannel_AnimatePromotion: false,
+    Main_IsOn_OSInterface: true,
+    Play_isOn: true,
+    Main_isStopped: false,
+    OSInterface_AnimatePlayerViewSidePanel: () => { restoredPlayer++; },
+    Sidepannel_Hide: () => {},
+    Sidepannel_PlayerMode: true,
+    Main_addEventListener: () => {},
+    Play_handleKeyDown: () => {},
+    Main_OpenLiveStream: () => { reopenedStream++; },
+    Main_A_equals_B: (a, b) => a === b
+});
+vm.createContext(closeSandbox);
+vm.runInContext(previewFunction('Sidepannel_ClosePlayerFeed'), closeSandbox);
+closeSandbox.Sidepannel_ClosePlayerFeed(false);
+check(restoredPlayer === 1 && reopenedStream === 0, 'Back/Right restores the existing player without starting another stream');
+check(closeSandbox.Sidepannel_PreviewSelectionGeneration === 42, 'closing the feed invalidates all in-flight playlist callbacks');
+
+/* Closing a player-feed session invalidates network callbacks already in flight. */
+const staleCallbackSandbox = {};
+vm.createContext(staleCallbackSandbox);
+let stalePreviewStarts = 0;
+Object.assign(staleCallbackSandbox, {
+    Sidepannel_PlayerMode: false,
+    Sidepannel_PreviewSelectionGeneration: 12,
+    Sidepannel_PosFeed: 0,
+    Main_isStopped: false,
+    Sidepannel_isShowingUserLive: () => true,
+    Main_isUpdateDialogVisible: () => false,
+    Main_isChangeDialogVisible: () => false,
+    Sidepannel_ObjNotNull: () => true,
+    OSInterface_StartSidePanelPlayer: () => { stalePreviewStarts++; }
+});
+vm.runInContext(previewFunction('Sidepannel_CheckIfIsLiveResult'), staleCallbackSandbox);
+staleCallbackSandbox.Sidepannel_CheckIfIsLiveResult('{"status":200,"url":"https://example.invalid/live"}', 11, 0);
+check(stalePreviewStarts === 0, 'playlist response from a closed feed session cannot start a second player');
+
+/* A matching late legacy callback must never create a second decoder in player mode. */
+staleCallbackSandbox.Sidepannel_PlayerMode = true;
+staleCallbackSandbox.Sidepannel_ManualPreviewPending = true;
+staleCallbackSandbox.Sidepannel_PreviewSelectionGeneration = 13;
+staleCallbackSandbox.Sidepannel_GetObj = () => { const row = []; row[14] = 'other-channel'; return row; };
+staleCallbackSandbox.Sidepannel_SetPlayerViewSidePanel = () => {};
+staleCallbackSandbox.OSInterface_StartSidePanelPlayer = () => { stalePreviewStarts++; };
+staleCallbackSandbox.Sidepannel_CheckIfIsLiveResult('{\"status\":200,\"url\":\"https://example.invalid/late-live\"}', 13, 0);
+check(stalePreviewStarts === 0, 'player mode rejects matching legacy callbacks even when manual-preview flag is set');
+
+/* Queued native completion/error callbacks cannot publish or mutate a later player-feed session. */
+staleCallbackSandbox.Sidepannel_PendingPreview = {url: 'late', responseText: '', id: 'late', position: 0, generation: 13};
+staleCallbackSandbox.Play_PreviewURL = null;
+staleCallbackSandbox.Play_PreviewResponseText = null;
+staleCallbackSandbox.Play_PreviewId = null;
+vm.runInContext(previewFunction('Sidepannel_OnPreviewReady'), staleCallbackSandbox);
+staleCallbackSandbox.Sidepannel_OnPreviewReady();
+check(staleCallbackSandbox.Play_PreviewURL === null && staleCallbackSandbox.Sidepannel_PendingPreview !== null,
+    'late native first-frame callback cannot publish a preview in player mode');
+vm.runInContext(previewFunction('Sidepannel_OnPreviewError'), staleCallbackSandbox);
+staleCallbackSandbox.Sidepannel_OnPreviewError();
+check(staleCallbackSandbox.Sidepannel_PendingPreview !== null,
+    'late native error callback cannot mutate a newer player-feed session');
+
+/* The feed viewport stays fixed: scrolling only resets its offset and never animates the list. */
+const scrollNode = previewAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_Scroll');
+assert.ok(scrollNode, 'Sidepannel_Scroll exists in production source');
+const scrollSandbox = {Sidepannel_ScroolDoc: {style: {transform: 'translateY(-120px)', transition: 'transform 200ms'}}};
+vm.createContext(scrollSandbox);
+vm.runInContext(scrollNode.print_to_string(), scrollSandbox);
+scrollSandbox.Sidepannel_Scroll();
+check(scrollSandbox.Sidepannel_ScroolDoc.style.transform === 'translateY(0)', 'feed cards remain at a fixed vertical position');
+check(scrollSandbox.Sidepannel_ScroolDoc.style.transition === 'none', 'feed list has no scroll animation while focus moves');
+
+/* The player-feed handoff must be a single resize of the existing PlayerView, not
+ * a frame-by-frame ValueAnimator relayout that can make TV SurfaceView rendering flicker. */
+const productionPlayerActivity = fs.readFileSync('apk/app/src/main/java/com/fgl27/twitch/PlayerActivity.java', 'utf8');
+check(
+    !/ValueAnimator\.ofFloat\(0f, 1f\)/.test(productionPlayerActivity),
+    'player feed handoff does not animate the SurfaceView with repeated native relayouts'
+);
+
+/* The side-panel handoff must resize the already-playing main PlayerView.
+ * It must not prepare another player, swap decoders, or start a new playback session. */
+const nativeSidePanelLayout = productionPlayerActivity.match(
+    /private void animatePlayerViewSidePanel\(boolean toSidePanel\) \{([\s\S]*?)\n    \}\n\n    private void updateVideSizePP/
+);
+assert.ok(nativeSidePanelLayout, 'native side-panel layout method exists');
+const nativeSidePanelLayoutBody = nativeSidePanelLayout[1];
+check(
+    /final PlayerView playerView = PlayerObj\[0\]\.playerView/.test(nativeSidePanelLayoutBody) &&
+    /playerView\.setLayoutParams\(new FrameLayout\.LayoutParams\(PlayerViewSidePanel\)\)/.test(nativeSidePanelLayoutBody),
+    'opening the feed moves the existing main PlayerView into the preview bounds'
+);
+check(
+    /playerView\.setLayoutParams\(new FrameLayout\.LayoutParams\(PlayerViewDefaultSize\)\)/.test(nativeSidePanelLayoutBody),
+    'closing the feed restores the same main PlayerView to fullscreen bounds'
+);
+check(
+    /playerView\.setKeepContentOnPlayerReset\(false\)/.test(productionPlayerActivity),
+    'closing the feed restores the main PlayerView reset behavior'
+);
+check(
+    !/PlayerObj\[4\]|SetupPlayer\(|Set_PlayerObj\(/.test(nativeSidePanelLayoutBody),
+    'opening or closing the feed does not create or start a second preview player'
+);
+const playerFeedStartSource = previewFunction('Sidepannel_StartFeed');
+check(
+    /Sidepannel_SetPlayerViewSidePanel\(\)/.test(playerFeedStartSource) &&
+    /OSInterface_AnimatePlayerViewSidePanel\(true\)/.test(playerFeedStartSource) &&
+    !/OSInterface_StartSidePanelPlayer\(/.test(playerFeedStartSource),
+    'opening the feed only changes the existing player layout; it does not start a stream'
+);
 
 /* Side-feed cards receive a stable one-based number in their markup. */
 const feedAst = UglifyJS.parse(fs.readFileSync('app/specific/UserLiveFeedobj.js', 'utf8'));

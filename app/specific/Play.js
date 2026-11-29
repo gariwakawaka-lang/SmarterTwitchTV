@@ -1344,7 +1344,12 @@ function Play_onPlayer() {
 
     if (Main_IsOn_OSInterface && Play_isOn) {
         if (Play_SkipStartAuto) {
-            OSInterface_FixViewPosition(0, 1);
+            if (typeof Sidepannel_AnimatePromotion !== 'undefined' && Sidepannel_AnimatePromotion) {
+                Sidepannel_AnimatePromotion = false;
+                OSInterface_AnimatePlayerViewSidePanel(false);
+            } else {
+                OSInterface_FixViewPosition(0, 1);
+            }
         } else {
             OSInterface_StartAuto(Play_data.AutoUrl, Play_data.playlist, 1, 0, 0);
         }
