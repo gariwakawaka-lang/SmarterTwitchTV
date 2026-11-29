@@ -632,6 +632,21 @@ check(/Math\.min\(Sidepannel_GetSize\(\) - 1, Sidepannel_PosFeed \+ 1\)/.test(ke
 check(!/Sidepannel_GetVisibleFeedSize\(\) - 1/.test(keyHandlerSource),
     'Up/Down navigation is not limited to the currently visible rows');
 
+/* Compact player-feed layout keeps the channel rail narrow and uses the existing
+ * PlayerView's thumbnail rectangle as a small live preview, with details below. */
+const compactFeedCss = fs.readFileSync('app/index.html', 'utf8');
+const compactFeedSource = fs.readFileSync('app/specific/Sidepannel.js', 'utf8');
+check(/\.player_feed_compact \.side_panel\s*\{[^}]*width:\s*22%/s.test(compactFeedCss),
+    'player-feed mode uses a narrower channel rail');
+check(/\.player_feed_compact \.stream_thumbnail_side\s*\{[^}]*width:\s*27%/s.test(compactFeedCss),
+    'player-feed mode renders a compact mini-player target');
+check(/\.player_feed_compact \.side_panel_feed_thumb_text_holder\s*\{[^}]*position:\s*absolute/s.test(compactFeedCss),
+    'stream details stay in a compact bottom information strip');
+check(/feed\.className\.indexOf\('player_feed_compact'\)/.test(compactFeedSource),
+    'compact layout is enabled only while the live feed is over the player');
+check(/state\.element\.className\.replace\(\/\\s\*player_feed_compact/.test(compactFeedSource),
+    'original feed layout class is restored when the panel closes');
+
 /* The player-feed handoff must be a single resize of the existing PlayerView, not
  * a frame-by-frame ValueAnimator relayout that can make TV SurfaceView rendering flicker. */
 const productionPlayerActivity = fs.readFileSync('apk/app/src/main/java/com/fgl27/twitch/PlayerActivity.java', 'utf8');
