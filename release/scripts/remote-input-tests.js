@@ -629,7 +629,7 @@ scrollSandbox.Sidepannel_PosFeed = 0;
 scrollSandbox.Sidepannel_Scroll();
 check(scrollSandbox.Sidepannel_Scroll_Offset === 0, 'moving focus back to the first row scrolls the feed to its start');
 const keyHandlerSource = previewFunction('Sidepannel_handleKeyDown');
-check(/Math\.min\(Sidepannel_GetSize\(\) - 1, Sidepannel_PosFeed \+ 1\)/.test(keyHandlerSource),
+check(/Math\.min\(Sidepannel_GetSize\(\)-1,Sidepannel_PosFeed\+1\)/.test(keyHandlerSource),
     'Down can reach the last feed item instead of wrapping at the visible item count');
 check(!/Sidepannel_GetVisibleFeedSize\(\) - 1/.test(keyHandlerSource),
     'Up/Down navigation is not limited to the currently visible rows');
