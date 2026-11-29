@@ -830,6 +830,10 @@ function OSInterface_SetPlayerViewSidePanel(bottom, right, left, web_height) {
     if (Main_IsOn_OSInterface) Android.SetPlayerViewSidePanel(bottom, right, left, parseInt(web_height));
 }
 
+function OSInterface_AnimatePlayerViewSidePanel(toSidePanel) {
+    if (Main_IsOn_OSInterface) Android.AnimatePlayerViewSidePanel(Boolean(toSidePanel));
+}
+
 //public void StartScreensPlayer(String uri, String mainPlaylistString, ResumePosition, float bottom, float right, float left, int web_height, int who_called)
 //uri =  the url of the playlist or the clip
 //mainPlaylistString = the stringify version of the url playlist content
