@@ -21,11 +21,18 @@
 //Spacing for release maker not trow errors from jshint
 var version = {
     VersionBase: '3.0',
-    publishVersionCode: 405, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
-    ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/405/SmarterPurpleTV_3_0_405.apk',
+    publishVersionCode: 406, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
+    ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/406/SmarterPurpleTV_3_0_406.apk',
     WebVersion: 'November 29 2026',
-    WebTag: 805, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 806, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 29 2026 (Web 806)',
+            changes: [
+                'OTA: use the Android package-install action instead of generic link handling so APK updates are not offered to app stores or browsers',
+                'OTA: report when Magisk root installation is unavailable before falling back to the system package installer'
+            ]
+        },
         {
             title: 'November 29 2026 (Web 805)',
             changes: [
