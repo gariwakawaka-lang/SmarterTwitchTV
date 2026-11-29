@@ -9,6 +9,8 @@ on:
             - master
         paths:
             - apk/versions.gradle
+            - app/general/version.js
+            - .github/workflows/ota-magisk.yml
 
 permissions:
     contents: write
