@@ -667,7 +667,44 @@ Object.assign(commitSandbox, {
 });
 vm.runInContext(previewFunction('Sidepannel_ClosePlayerFeed'), commitSandbox);
 commitSandbox.Sidepannel_ClosePlayerFeed(true);
-check(committedId === 'selected-channel', 'OK commits the focused preview channel');
+check(committedId === null, 'OK does not restart a channel that is already playing as the preview');
+
+/* OK switches to the selected stream if its preview has not yet been promoted. */
+const pendingCommitSandbox = {};
+const pendingSelectedRow = [];
+pendingSelectedRow[14] = 'pending-channel';
+let pendingCommittedId = null;
+Object.assign(pendingCommitSandbox, {
+    Sidepannel_PosFeed: 1,
+    Sidepannel_ObjNotNullPos: () => true,
+    Sidepannel_GetObjPos: () => pendingSelectedRow,
+    Sidepannel_OriginalPlayerData: entryStream,
+    Sidepannel_ActivePreviewId: 'entry-channel',
+    Main_A_equals_B: (a, b) => a === b,
+    Main_clearTimeout: () => {},
+    Sidepannel_PreviewMoveTimeoutId: null,
+    Sidepannel_CheckIfIsLiveStartId: null,
+    Sidepannel_PendingPreview: null,
+    Sidepannel_ManualPreviewPending: false,
+    Sidepannel_PreviewPos: -1,
+    Sidepannel_PreviewSelectionGeneration: 9,
+    Sidepannel_AnimatePromotion: false,
+    Main_IsOn_OSInterface: true,
+    Play_isOn: true,
+    Main_isStopped: false,
+    OSInterface_AnimatePlayerViewSidePanel: () => {},
+    Sidepannel_Hide: () => {},
+    Sidepannel_PlayerMode: true,
+    Main_addEventListener: () => {},
+    Play_handleKeyDown: () => {},
+    UserLiveFeed_side_ids: [],
+    Main_OpenLiveStream: stream => { pendingCommittedId = stream[14]; },
+    Play_CheckIfIsLiveCleanEnd: () => {}
+});
+vm.createContext(pendingCommitSandbox);
+vm.runInContext(previewFunction('Sidepannel_ClosePlayerFeed'), pendingCommitSandbox);
+pendingCommitSandbox.Sidepannel_ClosePlayerFeed(true);
+check(pendingCommittedId === 'pending-channel', 'OK opens the focused stream when its preview is not yet active');
 
 /* A matching late callback can only start a preview while its generation is current. */
 const staleCallbackSandbox = {
