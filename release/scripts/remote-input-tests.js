@@ -459,6 +459,13 @@ Object.assign(s, {
 });
 s.Sidepannel_ClosePlayerFeed();
 check(clearedSidePanelPlayers === 0, 'Back without a preview does not clear the main video player');
+// A fullscreen player's Play_PreviewId can already be populated before the feed opens.
+s.Play_PreviewId = 'fullscreen-channel';
+s.Sidepannel_PreviewPos = -1;
+s.Sidepannel_CheckIfIsLiveSTop(false);
+check(clearedSidePanelPlayers === 0, 'opening feed does not treat the fullscreen preview id as a side-panel player');
+
+
 check(promotedPreviewPosition === -1 && fullscreenAnimations === 1, 'Back without a preview restores the original stream to fullscreen');
 s.Sidepannel_PlayerMode = true;
 s.Play_PreviewId = 'preview-channel';
@@ -618,6 +625,14 @@ vm.runInContext(scrollNode.print_to_string(), scrollSandbox);
 scrollSandbox.Sidepannel_Scroll();
 check(scrollSandbox.Sidepannel_ScroolDoc.style.transform === 'translateY(0)', 'feed cards remain at a fixed vertical position');
 check(scrollSandbox.Sidepannel_ScroolDoc.style.transition === 'none', 'feed list has no scroll animation while focus moves');
+
+/* The player-feed handoff must be a single resize of the existing PlayerView, not
+ * a frame-by-frame ValueAnimator relayout that can make TV SurfaceView rendering flicker. */
+const productionPlayerActivity = fs.readFileSync('apk/app/src/main/java/com/fgl27/twitch/PlayerActivity.java', 'utf8');
+check(
+    !/ValueAnimator\.ofFloat\(0f, 1f\)/.test(productionPlayerActivity),
+    'player feed handoff does not animate the SurfaceView with repeated native relayouts'
+);
 
 /* Side-feed cards receive a stable one-based number in their markup. */
 const feedAst = UglifyJS.parse(fs.readFileSync('app/specific/UserLiveFeedobj.js', 'utf8'));
