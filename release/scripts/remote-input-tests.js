@@ -435,6 +435,7 @@ Object.assign(navStressSandbox, {
     Sidepannel_ChangeFocusAnimationFinished: true,
     Sidepannel_PosFeed: 0,
     Sidepannel_GetVisibleFeedSize: () => 5,
+    Sidepannel_GetSize: () => 14,
     UserLiveFeed_loadingData: [false],
     UserLiveFeedobj_UserLivePos: 0,
     Sidepannel_RemoveFocusFeed: () => { navFocusMoves++; },
@@ -444,8 +445,9 @@ Object.assign(navStressSandbox, {
 });
 vm.runInContext(sideHandlerNode.print_to_string(), navStressSandbox);
 for (let key = 0; key < 100; key++) navStressSandbox.Sidepannel_handleKeyDown({keyCode: navStressSandbox.KEY_DOWN});
+check(navStressSandbox.Sidepannel_PosFeed === 13, 'repeated Down reaches the true last feed item instead of wrapping at the visible count');
 for (let key = 0; key < 100; key++) navStressSandbox.Sidepannel_handleKeyDown({keyCode: navStressSandbox.KEY_UP});
-check(navStressSandbox.Sidepannel_PosFeed === 0, '200 rapid D-pad repeats wrap the five-card focus back to its starting item');
+check(navStressSandbox.Sidepannel_PosFeed === 0, 'repeated Up returns focus to the true first feed item without wrapping');
 check(navFocusMoves === 400, 'every rapid arrow repeat moves focus without losing the navigation owner');
 check(navPreviewRequests === 0, 'rapid player-feed navigation never starts playlist or preview work');
 
