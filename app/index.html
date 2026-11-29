@@ -1657,6 +1657,18 @@
                 background: transparent !important;
             }
 
+            /* Keep compact stream cards and their channel badges above adjacent
+               preview/background layers. The feed can be reparented into scene2,
+               where sibling stacking contexts otherwise cover the card numbers. */
+            .player_feed_compact .side_panel_feed {
+                position: relative;
+                z-index: 5;
+            }
+
+            .player_feed_compact .side_panel_feed_number {
+                z-index: 6;
+            }
+
             .player_feed_compact .side_panel_feed_top {
                 font-size: 62%;
                 margin-top: 0.5%;
