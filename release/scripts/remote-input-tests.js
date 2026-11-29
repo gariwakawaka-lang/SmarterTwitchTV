@@ -366,7 +366,7 @@ check(
     'original feed layout styles are restored'
 );
 
-/* In player-feed preview mode, Back and Right both activate the selected channel. */
+/* In player-feed preview mode, OK requests a preview; Back and Right close the panel. */
 const sideHandlerAst = UglifyJS.parse(fs.readFileSync('app/specific/Sidepannel.js', 'utf8'));
 const sideHandlerNode = sideHandlerAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_handleKeyDown');
 assert.ok(sideHandlerNode, 'Sidepannel_handleKeyDown exists');
@@ -381,9 +381,9 @@ Object.assign(s, {
     Sidepannel_userLiveKeyRight: () => {}
 });
 s.Sidepannel_handleKeyDown({keyCode: 8});
-check(selectedStreamActivations === 1 && playerFeedCloses === 0, 'Back activates the stream selected in player preview');
+check(selectedStreamActivations === 0 && playerFeedCloses === 1, 'Back closes player feed without requesting another stream');
 s.Sidepannel_handleKeyDown({keyCode: 39});
-check(selectedStreamActivations === 2 && playerFeedCloses === 0, 'Right activates the stream selected in player preview');
+check(selectedStreamActivations === 0 && playerFeedCloses === 2, 'Right closes player feed without requesting another stream');
 s.Sidepannel_PlayerMode = false;
 
 /* Player overlay shows only the vertical stream list; hide the browse-scene preview card. */
@@ -414,11 +414,10 @@ Object.assign(s, {
 vm.runInContext(updateThumbNode.print_to_string(), s);
 s.Sidepannel_UpdateThumb();
 check(thumbHidden && thumbDetailsUpdated, 'player mode keeps stream description visible below the native preview');
-check(s.previewStarted, 'player mode starts native stream preview while browsing the feed');
+check(!s.previewStarted, 'player mode does not start a stream preview while browsing the feed');
 
 
-/* Player-mode feed cleanup must not clear PlayerObj[0] unless a native preview
- * actually replaced the main stream, and must reload the saved stream afterward. */
+/* Player-mode feed cleanup preserves the existing player and promotes the exact preview on Back. */
 const sidePanelAst = UglifyJS.parse(fs.readFileSync('app/specific/Sidepannel.js', 'utf8'));
 function sidePanelFunction(name) {
     const node = sidePanelAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === name);
@@ -430,32 +429,40 @@ vm.runInContext([
     sidePanelFunction('Sidepannel_ClosePlayerFeed')
 ].join(';'), s);
 let clearedSidePanelPlayers = 0,
-    restoredMainStreams = 0;
+    promotedPreviewPosition = -1,
+    fullscreenAnimations = 0;
 Object.assign(s, {
     Main_clearTimeout: () => {},
+    Sidepannel_PreviewMoveTimeoutId: null,
     Sidepannel_CheckIfIsLiveStartId: null,
     Sidepannel_UpdateSinceId: null,
     Main_IsOn_OSInterface: true,
     Sidepannel_PlayerMode: true,
     Sidepannel_PreviewSelectionGeneration: 0,
+    Sidepannel_PreviewPos: -1,
+    Sidepannel_PosFeed: 0,
     Play_PreviewId: null,
     OSInterface_ClearSidePanelPlayer: () => { clearedSidePanelPlayers++; },
     Play_CheckIfIsLiveCleanEnd: () => { s.Play_PreviewId = null; },
     Sidepannel_HideWarningDialog: () => {},
-    Sidepannel_Hide: () => s.Sidepannel_CheckIfIsLiveSTop(),
+    Sidepannel_Hide: (prevent, preserve) => s.Sidepannel_CheckIfIsLiveSTop(prevent || preserve),
+    Sidepannel_GetObjPos: position => ({position}),
     Main_addEventListener: () => {},
+    Main_OpenLiveStream: (stream, position) => { promotedPreviewPosition = position; },
+    OSInterface_AnimatePlayerViewSidePanel: () => { fullscreenAnimations++; },
     Play_isOn: true,
-    Main_isStopped: false,
-    Play_Resume: () => { restoredMainStreams++; }
+    Main_isStopped: false
 });
 s.Sidepannel_ClosePlayerFeed();
-check(clearedSidePanelPlayers === 0, 'Back without a started preview does not clear the main video player');
-check(restoredMainStreams === 0, 'Back without a preview leaves the existing stream untouched');
+check(clearedSidePanelPlayers === 0, 'Back without a preview does not clear the main video player');
+check(promotedPreviewPosition === -1 && fullscreenAnimations === 1, 'Back without a preview restores the original stream to fullscreen');
 s.Sidepannel_PlayerMode = true;
 s.Play_PreviewId = 'preview-channel';
+s.Sidepannel_PreviewPos = 3;
 s.Sidepannel_ClosePlayerFeed();
-check(clearedSidePanelPlayers === 1, 'closing a started preview clears its native preview player');
-check(restoredMainStreams === 1, 'closing a started preview reloads the original live stream');
+check(clearedSidePanelPlayers === 0, 'closing a started preview preserves the already-playing player');
+check(promotedPreviewPosition === 3, 'Back promotes the channel actually shown in preview, not the current highlight');
+check(s.Sidepannel_AnimatePromotion, 'preview promotion uses the animated fullscreen handoff');
 
 /* Side-by-side layout changes send exactly one native video resize command. */
 const playLayoutAst = UglifyJS.parse(fs.readFileSync('app/specific/PlayEtc.js', 'utf8'));
