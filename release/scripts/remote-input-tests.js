@@ -520,6 +520,25 @@ vm.runInContext(previewFunction('Sidepannel_ClosePlayerFeed'), closeSandbox);
 closeSandbox.Sidepannel_ClosePlayerFeed(false);
 check(restoredPlayer === 1 && reopenedStream === 0, 'Back/Right restores the existing player without starting another stream');
 
+/* Closing a player-feed session invalidates network callbacks already in flight. */
+const staleCallbackSandbox = {};
+vm.createContext(staleCallbackSandbox);
+let stalePreviewStarts = 0;
+Object.assign(staleCallbackSandbox, {
+    Sidepannel_PlayerMode: false,
+    Sidepannel_PreviewSelectionGeneration: 12,
+    Sidepannel_PosFeed: 0,
+    Main_isStopped: false,
+    Sidepannel_isShowingUserLive: () => true,
+    Main_isUpdateDialogVisible: () => false,
+    Main_isChangeDialogVisible: () => false,
+    Sidepannel_ObjNotNull: () => true,
+    OSInterface_StartSidePanelPlayer: () => { stalePreviewStarts++; }
+});
+vm.runInContext(previewFunction('Sidepannel_CheckIfIsLiveResult'), staleCallbackSandbox);
+staleCallbackSandbox.Sidepannel_CheckIfIsLiveResult('{"status":200,"url":"https://example.invalid/live"}', 11, 0);
+check(stalePreviewStarts === 0, 'playlist response from a closed feed session cannot start a second player');
+
 /* The feed viewport stays fixed: scrolling only resets its offset and never animates the list. */
 const scrollNode = previewAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_Scroll');
 assert.ok(scrollNode, 'Sidepannel_Scroll exists in production source');
