@@ -22,7 +22,7 @@
 var version = {
     VersionBase: '3.0',
     publishVersionCode: 405, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
-    ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/404/SmarterPurpleTV_3_0_405.apk',
+    ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/405/SmarterPurpleTV_3_0_405.apk',
     WebVersion: 'November 29 2026',
     WebTag: 805, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
