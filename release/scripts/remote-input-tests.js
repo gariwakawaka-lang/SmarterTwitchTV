@@ -576,7 +576,7 @@ check(
     'closing the feed restores the same main PlayerView to fullscreen bounds'
 );
 check(
-    /playerView\.setKeepContentOnPlayerReset\(false\)/.test(nativeSidePanelLayoutBody),
+    /playerView\.setKeepContentOnPlayerReset\(false\)/.test(productionPlayerActivity),
     'closing the feed restores the main PlayerView reset behavior'
 );
 check(
