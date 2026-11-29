@@ -342,7 +342,17 @@ const overlayElement = mockOverlayElement(originalParent, {
     position: '', top: '', left: '', width: '', height: '',
     transform: 'translateY(-100%)', zIndex: '', pointerEvents: '', opacity: '', background: '#0b0a0e'
 });
-const panelElement = mockOverlayElement(originalParent, {
+overlayElement.children = [];
+overlayElement.appendChild = function (node) {
+    if (node.parentNode) {
+        const old = node.parentNode.children;
+        const index = old.indexOf(node);
+        if (index >= 0) old.splice(index, 1);
+    }
+    this.children.push(node);
+    node.parentNode = this;
+};
+const panelElement = mockOverlayElement(overlayElement, {
     position: '', top: '', left: '', width: '240px', height: '100%',
     transform: 'translateX(-100%)', zIndex: '', pointerEvents: '', opacity: '', background: '#111'
 });
@@ -353,25 +363,25 @@ Object.assign(s, {
     Sidepannel_PlayerOverlayState: null,
     Main_Scene2Doc: playerScene
 });
-check(s.Sidepannel_SetPlayerOverlay(true), 'player feed and channel rail move into scene2');
+check(s.Sidepannel_SetPlayerOverlay(true), 'player feed subtree moves into scene2');
 check(overlayElement.parentNode === playerScene, 'player feed is no longer trapped in hidden scene1');
-check(panelElement.parentNode === playerScene, 'channel rail is no longer trapped in hidden scene1');
+check(panelElement.parentNode === overlayElement, 'channel rail remains inside its original feed container');
 check(
     overlayElement.style.transform === 'none' &&
     overlayElement.style.top === '0' &&
-    overlayElement.style.zIndex === '40' &&
+    overlayElement.style.zIndex === '50' &&
     overlayElement.style.background === 'transparent',
-    'player feed overlay is placed visibly above the video without painting over it'
+    'complete feed subtree is placed above the video without painting over it'
 );
 check(
     panelElement.style.transform === 'translateX(-100%)' &&
     panelElement.style.width === '240px' &&
-    panelElement.style.zIndex === '50',
-    'channel rail keeps its slide transform and dimensions above the feed'
+    panelElement.style.zIndex === '',
+    'channel rail keeps its original slide transform and dimensions'
 );
-check(s.Sidepannel_SetPlayerOverlay(false), 'closing the panel restores both feed elements');
+check(s.Sidepannel_SetPlayerOverlay(false), 'closing the panel restores the feed subtree');
 check(overlayElement.parentNode === originalParent, 'feed DOM returns to its original scene1 parent');
-check(panelElement.parentNode === originalParent, 'channel rail DOM returns to its original scene1 parent');
+check(panelElement.parentNode === overlayElement, 'channel rail remains nested in the feed after restoration');
 check(
     overlayElement.style.transform === 'translateY(-100%)' &&
     overlayElement.style.position === '' &&
@@ -382,7 +392,7 @@ check(
     panelElement.style.position === '' &&
     panelElement.style.zIndex === '' &&
     panelElement.style.background === '#111',
-    'original feed and channel rail layout styles are restored'
+    'original feed and nested channel rail layout styles are preserved'
 );
 
 /* In player-feed preview mode, OK requests a preview; Back and Right close the panel. */
