@@ -586,6 +586,7 @@ Object.assign(closeSandbox, {
     Sidepannel_PlayerMode: true,
     Main_addEventListener: () => {},
     Play_handleKeyDown: () => {},
+    UserLiveFeed_side_ids: [],
     Main_OpenLiveStream: () => { reopenedStream++; },
     Play_CheckIfIsLiveCleanEnd: () => {}
 });
@@ -623,6 +624,7 @@ Object.assign(restoreSandbox, {
     Sidepannel_PlayerMode: true,
     Main_addEventListener: () => {},
     Play_handleKeyDown: () => {},
+    UserLiveFeed_side_ids: [],
     Main_OpenLiveStream: stream => { restoredId = stream[14]; },
     Play_CheckIfIsLiveCleanEnd: () => {}
 });
@@ -659,6 +661,7 @@ Object.assign(commitSandbox, {
     Sidepannel_PlayerMode: true,
     Main_addEventListener: () => {},
     Play_handleKeyDown: () => {},
+    UserLiveFeed_side_ids: [],
     Main_OpenLiveStream: stream => { committedId = stream[14]; },
     Play_CheckIfIsLiveCleanEnd: () => {}
 });
