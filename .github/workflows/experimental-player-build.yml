@@ -12,6 +12,7 @@ on:
 permissions:
     contents: read
 
+# Build every synchronized PR revision; this workflow is intentionally isolated from master.
 concurrency:
     group: experimental-android-tv-${{ github.event.pull_request.number }}
     cancel-in-progress: true
