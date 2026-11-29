@@ -21,11 +21,20 @@
 //Spacing for release maker not trow errors from jshint
 var version = {
     VersionBase: '3.0',
-    publishVersionCode: 406, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
-    ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/406/SmarterPurpleTV_3_0_406.apk',
+    publishVersionCode: 407, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
+    ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/407/SmarterPurpleTV_3_0_407.apk',
     WebVersion: 'November 29 2026',
-    WebTag: 806, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 807, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 29 2026 (Web 807)',
+            changes: [
+                'OTA: update the main SmarterPurpleTV app before updating the OTA helper, in one check when root install is available',
+                'OTA: stop after handing off to Android installer or deferring for active playback, preventing overlapping APK installs',
+                'Release: prepare the permanent signing key before Gradle validates the release signing configuration',
+                'OTA channel: wait for the matching signed main-app manifest before publishing the updater manifest'
+            ]
+        },
         {
             title: 'November 29 2026 (Web 806)',
             changes: [
