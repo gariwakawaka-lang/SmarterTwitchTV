@@ -30,7 +30,8 @@ var version = {
             title: 'November 29 2026 (Web 806)',
             changes: [
                 'OTA: use the Android package-install action instead of generic link handling so APK updates are not offered to app stores or browsers',
-                'OTA: report when Magisk root installation is unavailable before falling back to the system package installer'
+                'OTA: report when Magisk root installation is unavailable before falling back to the system package installer',
+                'OTA: install the main SmarterPurpleTV APK through the verified root updater instead of relying on the old app installer'
             ]
         },
         {
