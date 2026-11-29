@@ -51,49 +51,102 @@ var Sidepannel_ChangeFocusAnimationFast = false;
 var Sidepannel_Positions = {};
 
 var Sidepannel_AnimationTimeout = 200; //Same value as side_panel_holder_ani
+var Sidepannel_PreviewMoveTimeoutId;
+var Sidepannel_PreviewPos = -1;
+var Sidepannel_ManualPreviewPending = false;
+var Sidepannel_PendingPreview = null;
+var Sidepannel_AnimatePromotion = false;
 // Invalidates delayed preview work whenever the selected feed card changes.
 var Sidepannel_PreviewSelectionGeneration = 0;
 
 /* The browsing scene is hidden while video plays. Reparent its existing feed overlay
  * into scene2 for player mode, then put it back exactly where it came from on close. */
 var Sidepannel_PlayerOverlayState = null;
+var Sidepannel_PlayerModeKeyGuard = null;
+
+function Sidepannel_SetPlayerModeKeyGuard(enabled) {
+    if (typeof Main_body === 'undefined' || !Main_body) return;
+
+    if (!enabled) {
+        if (Sidepannel_PlayerModeKeyGuard) {
+            Main_body.removeEventListener('keydown', Sidepannel_PlayerModeKeyGuard, true);
+            Sidepannel_PlayerModeKeyGuard = null;
+        }
+        return;
+    }
+
+    if (Sidepannel_PlayerModeKeyGuard) return;
+
+    // The player key handler is registered on the same body, and Android TV remotes
+    // can deliver the same key to another legacy owner before the side-panel handler.
+    // Capture the D-pad here and dispatch it exactly once to the feed owner.
+    Sidepannel_PlayerModeKeyGuard = function (event) {
+        if (!Sidepannel_PlayerMode) return;
+        switch (event.keyCode) {
+            case KEY_KEYBOARD_BACKSPACE:
+            case KEY_RETURN:
+            case KEY_3:
+            case KEY_RIGHT:
+            case KEY_LEFT:
+            case KEY_PG_UP:
+            case KEY_UP:
+            case KEY_PG_DOWN:
+            case KEY_DOWN:
+            case KEY_1:
+            case KEY_PLAY:
+            case KEY_PLAYPAUSE:
+            case KEY_KEYBOARD_SPACE:
+            case KEY_ENTER:
+                if (event.preventDefault) event.preventDefault();
+                if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+                Sidepannel_handleKeyDown(event);
+                break;
+            default:
+                break;
+        }
+    };
+    Main_body.addEventListener('keydown', Sidepannel_PlayerModeKeyGuard, true);
+}
 
 function Sidepannel_SetPlayerOverlay(show) {
-    var element = Sidepannel_scenefeed || Main_getElementById('scenefeed'),
-        scene = Main_Scene2Doc || Main_getElementById('scene2');
+    var getElement = typeof Main_getElementById === 'function' ? Main_getElementById : function () { return null; },
+        feed = (typeof Sidepannel_scenefeed !== 'undefined' && Sidepannel_scenefeed) || getElement('scenefeed'),
+        scene = (typeof Main_Scene2Doc !== 'undefined' && Main_Scene2Doc) || getElement('scene2');
 
     if (show) {
-        if (!element || !scene || !element.parentNode) return false;
-        if (element.parentNode === scene) return true;
+        if (!feed || !scene || !feed.parentNode) return false;
+        if (feed.parentNode === scene) return true;
 
-        var parent = element.parentNode;
+        // side_panel is already a child of scenefeed. Move the complete feed subtree
+        // as one unit so its rail, thumbnail and warning UI keep their original DOM
+        // relationships and event ownership while the browsing scene is hidden.
         Sidepannel_PlayerOverlayState = {
-            element: element,
-            parent: parent,
-            nextSibling: element.nextSibling,
-            position: element.style.position,
-            top: element.style.top,
-            left: element.style.left,
-            width: element.style.width,
-            height: element.style.height,
-            transform: element.style.transform,
-            zIndex: element.style.zIndex,
-            pointerEvents: element.style.pointerEvents,
-            opacity: element.style.opacity,
-            background: element.style.background
+            element: feed,
+            parent: feed.parentNode,
+            nextSibling: feed.nextSibling,
+            position: feed.style.position,
+            top: feed.style.top,
+            left: feed.style.left,
+            width: feed.style.width,
+            height: feed.style.height,
+            transform: feed.style.transform,
+            zIndex: feed.style.zIndex,
+            pointerEvents: feed.style.pointerEvents,
+            opacity: feed.style.opacity,
+            background: feed.style.background
         };
 
-        scene.appendChild(element);
-        element.style.position = 'absolute';
-        element.style.top = '0';
-        element.style.left = '0';
-        element.style.width = '100%';
-        element.style.height = '100%';
-        element.style.transform = 'none';
-        element.style.zIndex = '40';
-        element.style.pointerEvents = 'auto';
-        element.style.opacity = '1';
-        element.style.background = 'transparent';
+        scene.appendChild(feed);
+        feed.style.position = 'absolute';
+        feed.style.top = '0';
+        feed.style.left = '0';
+        feed.style.width = '100%';
+        feed.style.height = '100%';
+        feed.style.transform = 'none';
+        feed.style.zIndex = '50';
+        feed.style.pointerEvents = 'auto';
+        feed.style.opacity = '1';
+        feed.style.background = 'transparent';
         return true;
     }
 
@@ -116,6 +169,7 @@ function Sidepannel_SetPlayerOverlay(show) {
     state.element.style.pointerEvents = state.pointerEvents;
     state.element.style.opacity = state.opacity;
     state.element.style.background = state.background;
+
     Sidepannel_PlayerOverlayState = null;
     return true;
 }
@@ -135,9 +189,11 @@ function Sidepannel_RemoveFocusMain() {
 }
 
 function Sidepannel_AddFocusLiveFeed(skipAnimation) {
-    var size = Sidepannel_GetSize();
+    var size = Sidepannel_GetSize(),
+        visibleSize = Sidepannel_GetVisibleFeedSize();
 
     if (size) {
+        if (visibleSize && Sidepannel_PosFeed >= visibleSize) Sidepannel_PosFeed = visibleSize - 1;
         Main_AddClass(UserLiveFeed_side_ids[0] + Sidepannel_PosFeed, 'side_panel_div_focused');
         Sidepannel_Scroll(skipAnimation);
         Sidepannel_UpdateThumb();
@@ -166,8 +222,8 @@ function Sidepannel_AddFocusLiveFeed(skipAnimation) {
     Main_SaveValuesWithTimeout();
 }
 
-function Sidepannel_RemoveFocusFeed(PreventCleanQualities) {
-    Sidepannel_CheckIfIsLiveSTop(PreventCleanQualities);
+function Sidepannel_RemoveFocusFeed(PreventCleanQualities, PreservePlayer) {
+    Sidepannel_CheckIfIsLiveSTop(PreventCleanQualities || PreservePlayer);
 
     if (Sidepannel_ObjNotNull() && !UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos]) {
         Main_RemoveClass(UserLiveFeed_side_ids[0] + Sidepannel_PosFeed, 'side_panel_div_focused');
@@ -305,31 +361,13 @@ function Sidepannel_ThumbInfoUpdate(obj, checkResult) {
 
 function Sidepannel_UpdateThumb() {
     Sidepannel_PreviewSelectionGeneration++;
-    // Keep the large browse card hidden over the main video, but retain the native
-    // side-player preview while the user moves through the stream list.
+    // In player mode, browsing only moves focus. A stream is requested explicitly with OK.
     if (Sidepannel_PlayerMode) {
-        // Keep the stream information card visible below the native preview.
-        // The native player covers the thumbnail area; title/game/viewer details
-        // remain visible in the text area underneath it.
+        Sidepannel_ManualPreviewPending = false;
         Main_RemoveClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
         Sidepannel_UpdateThumbDiv();
-        if (
-            Sidepannel_isShowingUserLive() &&
-            !Main_isStopped &&
-            Main_IsOn_OSInterface &&
-            Settings_Obj_default('show_side_player') &&
-            Sidepannel_ObjNotNull()
-        ) {
-            var playerModeChannelId = UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed][14];
-            if (Play_PreviewId && Main_A_equals_B(playerModeChannelId, Play_PreviewId)) {
-                // Returning to the preview that is already playing cancels a stale pending switch.
-                Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
-                Sidepannel_CheckIfIsLiveStartId = null;
-            } else if (!Play_PreviewVideoEnded) {
-                Sidepannel_CheckIfIsLiveStart();
-            }
-            Play_PreviewVideoEnded = false;
-        }
+        Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
+        Sidepannel_CheckIfIsLiveStartId = null;
         return;
     }
 
@@ -361,9 +399,12 @@ function Sidepannel_CheckIfIsLiveSTop(PreventCleanQualities) {
     Main_clearTimeout(Sidepannel_UpdateSinceId);
 
     if (Main_IsOn_OSInterface && !PreventCleanQualities) {
-        // In player mode the side-panel preview reuses PlayerObj[0], which is also
-        // the main player. Do not clear it unless a preview actually replaced it.
-        if (!Sidepannel_PlayerMode || Play_PreviewId) {
+        // During player-feed focus movement PreservePlayer is passed explicitly,
+        // while closing the panel or opening another screen still performs normal cleanup.
+        // In player-feed mode the main player is the preview until the user presses OK.
+        // Play_PreviewId may describe the currently fullscreen stream, so it must NOT
+        // be used to decide whether this feed session owns a preview player.
+        if (!Sidepannel_PlayerMode || Sidepannel_PreviewPos >= 0) {
             OSInterface_ClearSidePanelPlayer();
         }
         Play_CheckIfIsLiveCleanEnd();
@@ -373,6 +414,12 @@ function Sidepannel_CheckIfIsLiveSTop(PreventCleanQualities) {
 
 var Sidepannel_CheckIfIsLiveStartId;
 function Sidepannel_CheckIfIsLiveStart() {
+    // PlayerMode is manual browsing: never let the legacy delayed auto-preview race with OK.
+    if (Sidepannel_PlayerMode) {
+        Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
+        Sidepannel_CheckIfIsLiveStartId = null;
+        return;
+    }
     Sidepannel_CheckIfIsLiveStartId = Main_setTimeout(
         function () {
             Sidepannel_CheckIfIsLive();
@@ -382,10 +429,20 @@ function Sidepannel_CheckIfIsLiveStart() {
     );
 }
 
-function Sidepannel_CheckIfIsLive() {
+function Sidepannel_CheckIfIsLive(manualRequest) {
+    // A feed opened from the player must only load a stream after explicit OK.
+    // Legacy delayed previews are blocked, while the explicit OK path is allowed through.
+    if (Sidepannel_PlayerMode && !manualRequest) {
+        Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
+        Sidepannel_CheckIfIsLiveStartId = null;
+        return;
+    }
+
     if (!Main_IsOn_OSInterface) {
         return;
     }
+
+    if (Sidepannel_PlayerMode && manualRequest) Sidepannel_ManualPreviewPending = true;
 
     if (!Main_isStopped && Sidepannel_ObjNotNull() && Sidepannel_isShowingUserLive()) {
         var channel = PlayHLS_Id(UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed]);
@@ -402,7 +459,8 @@ function Sidepannel_CheckIfIsLive() {
 
 var Sidepannel_PlayerViewSidePanelSet;
 function Sidepannel_CheckIfIsLiveResult(StreamData, x, y) {
-    //Called by Java
+    // In player mode accept only the response belonging to an explicit OK request.
+    if (Sidepannel_PlayerMode && !Sidepannel_ManualPreviewPending) return;
 
     if (
         !Main_isStopped &&
@@ -412,23 +470,28 @@ function Sidepannel_CheckIfIsLiveResult(StreamData, x, y) {
         !Main_isUpdateDialogVisible() &&
         !Main_isChangeDialogVisible()
     ) {
+        if (Sidepannel_PlayerMode) Sidepannel_ManualPreviewPending = false;
         if (StreamData && Sidepannel_ObjNotNull()) {
             StreamData = JSON.parse(StreamData);
 
             var StreamInfo = Sidepannel_GetObj();
 
             if (StreamData.status === 200) {
-                Play_PreviewURL = StreamData.url;
-                Play_PreviewResponseText = StreamData.responseText;
-                Play_PreviewId = StreamInfo[14];
+                Sidepannel_PendingPreview = {
+                    url: StreamData.url,
+                    responseText: StreamData.responseText,
+                    id: StreamInfo[14],
+                    position: Sidepannel_PosFeed,
+                    generation: Sidepannel_PreviewSelectionGeneration
+                };
 
                 if (!Sidepannel_PlayerViewSidePanelSet) {
                     Sidepannel_SetPlayerViewSidePanel();
                 }
 
-                OSInterface_StartSidePanelPlayer(Play_PreviewURL, Play_PreviewResponseText);
-
-                Sidepannel_UpdateThumbDoc.src = IMG_404_BANNER;
+                // Do not publish this as the selected preview until native playback
+                // confirms that the new stream has actually rendered a video frame.
+                OSInterface_StartSidePanelPlayer(StreamData.url, StreamData.responseText);
 
             } else {
                 Sidepannel_CheckIfIsLiveWarn(
@@ -442,6 +505,30 @@ function Sidepannel_CheckIfIsLiveResult(StreamData, x, y) {
             }
         }
     }
+}
+
+function Sidepannel_OnPreviewReady() {
+    var pending = Sidepannel_PendingPreview;
+    if (
+        !pending ||
+        !Sidepannel_PlayerMode ||
+        pending.generation !== Sidepannel_PreviewSelectionGeneration ||
+        pending.position !== Sidepannel_PosFeed
+    ) {
+        return;
+    }
+
+    Play_PreviewURL = pending.url;
+    Play_PreviewResponseText = pending.responseText;
+    Play_PreviewId = pending.id;
+    Sidepannel_PreviewPos = pending.position;
+    Sidepannel_PendingPreview = null;
+    Sidepannel_UpdateThumbDoc.src = IMG_404_BANNER;
+}
+
+function Sidepannel_OnPreviewError() {
+    Sidepannel_PendingPreview = null;
+    Sidepannel_ManualPreviewPending = false;
 }
 
 function Sidepannel_SetPlayerViewSidePanel() {
@@ -629,7 +716,19 @@ function Sidepannel_Go(GoTo) {
 
 function Sidepannel_Start(callback, forceFeed) {
     Sidepannel_Callback = callback;
-    Sidepannel_PlayerMode = typeof Play_handleKeyDown !== 'undefined' && callback === Play_handleKeyDown;
+    // The player explicitly opens this feed with forceFeed=true. Do not rely only
+    // on function identity here: wrappers and remote-key dispatch can pass an
+    // equivalent callback while the live player is already active.
+    Sidepannel_PlayerMode = Boolean(
+        (forceFeed &&
+            typeof Play_isOn !== 'undefined' &&
+            Play_isOn &&
+            typeof Main_isStopped !== 'undefined' &&
+            !Main_isStopped &&
+            typeof Main_isScene2DocVisible === 'function' &&
+            Main_isScene2DocVisible()) ||
+            (typeof Play_handleKeyDown !== 'undefined' && callback === Play_handleKeyDown)
+    );
     Main_removeEventListener('keydown', Sidepannel_Callback);
     if (!Sidepannel_IsMain || forceFeed) {
         if (AddUser_UserHasToken() || KickUser_IsKickOnly()) {
@@ -642,7 +741,18 @@ function Sidepannel_Start(callback, forceFeed) {
 }
 
 function Sidepannel_StartFeed() {
-    if (Sidepannel_PlayerMode) Sidepannel_SetPlayerOverlay(true);
+    if (Sidepannel_PlayerMode) {
+        // Start a fresh manual-preview session. The current native player remains the preview
+        // until OK requests a different channel.
+        Sidepannel_PreviewPos = -1;
+        Sidepannel_ManualPreviewPending = false;
+        Sidepannel_PendingPreview = null;
+        Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
+        Sidepannel_CheckIfIsLiveStartId = null;
+        Sidepannel_SetPlayerOverlay(true);
+        Sidepannel_SetPlayerModeKeyGuard(true);
+        Sidepannel_ChangeFocusAnimationFinished = true;
+    }
     Main_HideElement('navigation-shell');
     Main_HideLoadDialog();
     Sidepannel_IsMain = false;
@@ -656,6 +766,13 @@ function Sidepannel_StartFeed() {
 
     Sidepannel_ShowFeed();
     Sidepannel_HideMain(true);
+
+    if (Sidepannel_PlayerMode && Main_IsOn_OSInterface && Play_isOn && !Main_isStopped) {
+        // Do one native layout change for the already-playing PlayerView.
+        // There is no second player and no delayed preview startup here.
+        Sidepannel_SetPlayerViewSidePanel();
+        OSInterface_AnimatePlayerViewSidePanel(true);
+    }
 }
 
 function Sidepannel_ShowFeed() {
@@ -729,7 +846,7 @@ function Sidepannel_HideMain(hideAll) {
     Sidepannel_MovelDiv.style.transform = 'translateX(-' + (pos / BodyfontSize + Sidepannel_OffsetMovelTransform) + 'em)';
 }
 
-function Sidepannel_Hide(PreventCleanQualities) {
+function Sidepannel_Hide(PreventCleanQualities, PreservePlayer) {
     Navigation_Close(false);
     if (!PreventCleanQualities) {
         Sidepannel_HideMain();
@@ -738,15 +855,16 @@ function Sidepannel_Hide(PreventCleanQualities) {
         Main_AddClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
         Sidepannel_Hidecenefeed();
     }
-    Sidepannel_HideEle(PreventCleanQualities);
+    Sidepannel_HideEle(PreventCleanQualities, false, PreservePlayer);
 
     Main_removeEventListener('keydown', Sidepannel_handleKeyDown);
     Main_removeEventListener('keydown', Sidepannel_handleKeyDownMain);
+    Sidepannel_SetPlayerModeKeyGuard(false);
     if (Sidepannel_PlayerOverlayState) Sidepannel_SetPlayerOverlay(false);
 }
 
-function Sidepannel_HideEle(PreventCleanQualities, full) {
-    Sidepannel_RemoveFocusFeed(PreventCleanQualities);
+function Sidepannel_HideEle(PreventCleanQualities, full, PreservePlayer) {
+    Sidepannel_RemoveFocusFeed(PreventCleanQualities, PreservePlayer);
 
     if (!PreventCleanQualities) {
         Main_AddClassWithEle(Sidepannel_SidepannelDoc, full ? 'side_panel_hide_full' : 'side_panel_hide');
@@ -892,54 +1010,49 @@ function Sidepannel_SetIcons(div, icon, extra_style) {
 
 var Sidepannel_Scroll_Offset = 0;
 
-function Sidepannel_Scroll(skipAnimation) {
-    var value = '0', //default
-        center = 6;
+function Sidepannel_GetVisibleFeedSize() {
+    // Reset any transform left by an earlier feed session before measuring the fixed viewport.
+    Sidepannel_ScroolDoc.style.transition = 'none';
+    Sidepannel_ScroolDoc.style.transform = 'translateY(0)';
 
-    if (Sidepannel_PosFeed > center) {
-        //Start scrolling in the middle
-        if (Sidepannel_PosFeed < Sidepannel_GetSize() - center) {
-            value = Main_getElementById(UserLiveFeed_side_ids[3] + (Sidepannel_PosFeed - center)).offsetTop;
-        } else if (Sidepannel_GetSize() - center - center > 0) {
-            //if we are in the 7 left
+    var viewport = Sidepannel_ScroolDoc.parentElement.getBoundingClientRect(),
+        children = Sidepannel_ScroolDoc.children,
+        visible = 0;
 
-            value = Main_getElementById(UserLiveFeed_side_ids[3] + (Sidepannel_GetSize() - center * 2 - Sidepannel_Scroll_Offset)).offsetTop;
-        }
+    for (var i = 0; i < children.length; i++) {
+        var rect = children[i].getBoundingClientRect();
+        if (rect.bottom > viewport.top && rect.top < viewport.bottom) visible++;
     }
 
-    if (!skipAnimation && Sidepannel_ChangeFocusAnimationFinished && Screens_SettingDoAnimations && !Sidepannel_ChangeFocusAnimationFast) {
-        Sidepannel_ChangeFocusAnimationFinished = false;
-        Sidepannel_ChangeFocusAnimationFast = true;
+    return visible;
+}
 
-        Sidepannel_ScroolDoc.style.transition = '';
-
-        Main_setTimeout(
-            function () {
-                Sidepannel_ChangeFocusAnimationFinished = true;
-            },
-            Sidepannel_AnimationTimeout //Same value as side_panel_holder_ani
-        );
-    } else {
-        if (skipAnimation) Sidepannel_ChangeFocusAnimationFast = false;
-        Sidepannel_ScroolDoc.style.transition = 'none';
-    }
-
-    Sidepannel_ScroolDoc.style.transform = 'translateY(-' + value / BodyfontSize + 'em)';
+function Sidepannel_Scroll() {
+    // Keep the feed cards fixed. Only the focus class moves between visible cards.
+    Sidepannel_ScroolDoc.style.transition = 'none';
+    Sidepannel_ScroolDoc.style.transform = 'translateY(0)';
 }
 
 function Sidepannel_ClosePlayerFeed() {
-    // Capture this before Hide clears the preview bookkeeping.
-    var restorePlayback = Boolean(Play_PreviewId);
+    // Preserve the currently playing stream while closing the browsing overlay.
+    var hasSelectedPreview = Boolean(Play_PreviewId && Sidepannel_PreviewPos >= 0),
+        previewPosition = Sidepannel_PreviewPos >= 0 ? Sidepannel_PreviewPos : Sidepannel_PosFeed,
+        selectedStream = Sidepannel_GetObjPos(previewPosition);
 
-    // Keep PlayerMode true while Hide tears down the preview so its cleanup knows
-    // whether PlayerObj[0] still belongs to the main stream.
-    Sidepannel_Hide();
+    Sidepannel_Hide(false, true);
     Sidepannel_PlayerMode = false;
     Main_addEventListener('keydown', Play_handleKeyDown);
 
-    // A native preview replaced the main player. Reload the saved live stream.
-    if (restorePlayback && Play_isOn && !Main_isStopped) {
-        Play_Resume();
+    Main_clearTimeout(Sidepannel_PreviewMoveTimeoutId);
+    if (hasSelectedPreview && selectedStream && Play_isOn && !Main_isStopped) {
+        // Play_Start consumes Play_PreviewURL/ResponseText and promotes the
+        // already-running preview to full screen without requesting the stream again.
+        Sidepannel_AnimatePromotion = true;
+        Main_OpenLiveStream(selectedStream, previewPosition, UserLiveFeed_side_ids, Play_handleKeyDown, false);
+    } else {
+        Sidepannel_AnimatePromotion = false;
+        Sidepannel_PendingPreview = null;
+        OSInterface_AnimatePlayerViewSidePanel(false);
     }
 }
 
@@ -956,6 +1069,21 @@ function Sidepannel_userLiveKeyRight() {
 }
 
 function Sidepannel_userLiveKeyEnter() {
+    if (Sidepannel_PlayerMode) {
+        if (!UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos] && Sidepannel_ObjNotNull()) {
+            var selectedId = Sidepannel_GetObj()[14],
+                currentId = Play_PreviewId || (Play_data && Play_data.data && Play_data.data[14]);
+
+            if (!currentId || !Main_A_equals_B(currentId, selectedId)) {
+                Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
+                Sidepannel_CheckIfIsLiveStartId = null;
+                Sidepannel_PreviewSelectionGeneration++;
+                Sidepannel_CheckIfIsLive(true);
+            }
+        }
+        return;
+    }
+
     if (!UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos] && Sidepannel_ObjNotNull()) {
         var playerMode = Sidepannel_PlayerMode;
         // Let preview cleanup see PlayerMode before it is cleared.
@@ -980,8 +1108,7 @@ function Sidepannel_handleKeyDown(event) {
         case KEY_RETURN:
         case KEY_3:
             if (Sidepannel_PlayerMode) {
-                // Back confirms the stream currently shown in the native preview.
-                Sidepannel_userLiveKeyEnter();
+                Sidepannel_ClosePlayerFeed();
             } else {
                 Sidepannel_Hide();
                 Main_SwitchScreen();
@@ -989,8 +1116,7 @@ function Sidepannel_handleKeyDown(event) {
             break;
         case KEY_RIGHT:
             if (Sidepannel_PlayerMode) {
-                // Right is also a direct activation while browsing the player feed.
-                Sidepannel_userLiveKeyEnter();
+                Sidepannel_ClosePlayerFeed();
             } else {
                 Sidepannel_userLiveKeyRight();
             }
@@ -1001,21 +1127,17 @@ function Sidepannel_handleKeyDown(event) {
             break;
         case KEY_PG_UP:
         case KEY_UP:
-            if (Sidepannel_ChangeFocusAnimationFinished && Sidepannel_PosFeed && !UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos]) {
-                Sidepannel_RemoveFocusFeed();
-                Sidepannel_PosFeed--;
+            if (Sidepannel_ChangeFocusAnimationFinished && Sidepannel_GetVisibleFeedSize() > 0 && !UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos]) {
+                Sidepannel_RemoveFocusFeed(false, Sidepannel_PlayerMode);
+                Sidepannel_PosFeed = Sidepannel_PosFeed > 0 ? Sidepannel_PosFeed - 1 : Sidepannel_GetVisibleFeedSize() - 1;
                 Sidepannel_AddFocusLiveFeed();
             }
             break;
         case KEY_PG_DOWN:
         case KEY_DOWN:
-            if (
-                Sidepannel_ChangeFocusAnimationFinished &&
-                Sidepannel_PosFeed < Sidepannel_GetSize() - 1 &&
-                !UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos]
-            ) {
-                Sidepannel_RemoveFocusFeed();
-                Sidepannel_PosFeed++;
+            if (Sidepannel_ChangeFocusAnimationFinished && Sidepannel_GetVisibleFeedSize() > 0 && !UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos]) {
+                Sidepannel_RemoveFocusFeed(false, Sidepannel_PlayerMode);
+                Sidepannel_PosFeed = Sidepannel_PosFeed < Sidepannel_GetVisibleFeedSize() - 1 ? Sidepannel_PosFeed + 1 : 0;
                 Sidepannel_AddFocusLiveFeed();
             }
             break;
@@ -1086,6 +1208,11 @@ function Sidepannel_handleKeyDownMain(event) {
             break;
         case KEY_3:
         case KEY_LEFT:
+            // Opening the feed changes the active key owner during this keydown.
+            // Stop this same LEFT event here: the player handler was already registered
+            // before the feed guard, so it could otherwise receive the opening key too.
+            if (event.preventDefault) event.preventDefault();
+            if (event.stopImmediatePropagation) event.stopImmediatePropagation();
             Sidepannel_MainKeyLeft();
             break;
         case KEY_PG_UP:
