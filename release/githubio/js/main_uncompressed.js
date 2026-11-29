@@ -8447,11 +8447,17 @@
     //Spacing for release maker not trow errors from jshint
     var version = {
         VersionBase: '3.0',
-        publishVersionCode: 404, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
-        ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/404/SmarterPurpleTV_3_0_404.apk',
+        publishVersionCode: 405, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
+        ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/405/SmarterPurpleTV_3_0_405.apk',
         WebVersion: 'November 29 2026',
-        WebTag: 804, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 805, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 805)',
+                changes: [
+                    'Player: fix the live-feed side panel scroll boundary so the final channel cards remain visible when navigating to the bottom of the list'
+                ]
+            },
             {
                 title: 'November 29 2026 (Web 804)',
                 changes: [
@@ -56093,31 +56099,46 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
     var Sidepannel_Scroll_Offset = 0;
 
     function Sidepannel_GetVisibleFeedSize() {
+        if (!Sidepannel_ScroolDoc || !Sidepannel_ScroolDoc.parentElement) return 0;
+
         var viewport = Sidepannel_ScroolDoc.parentElement.getBoundingClientRect(),
             children = Sidepannel_ScroolDoc.children,
             visible = 0;
 
         for (var i = 0; i < children.length; i++) {
             var rect = children[i].getBoundingClientRect();
-            if (rect.bottom > viewport.top && rect.top < viewport.bottom) visible++;
+            if (rect.height > 0 && rect.bottom > viewport.top + 1 && rect.top < viewport.bottom - 1) visible++;
         }
 
         return visible;
     }
 
     function Sidepannel_Scroll() {
+        if (!Sidepannel_ScroolDoc || !Sidepannel_ScroolDoc.parentElement) return;
+
         var children = Sidepannel_ScroolDoc.children,
             selected = children[Sidepannel_PosFeed],
-            viewport = Sidepannel_ScroolDoc.parentElement.getBoundingClientRect();
+            viewportElement = Sidepannel_ScroolDoc.parentElement,
+            viewport = viewportElement.getBoundingClientRect();
 
-        if (!selected) return;
+        if (!selected || !children.length || viewport.height <= 0) return;
 
         var rect = selected.getBoundingClientRect(),
             delta = 0,
-            contentHeight =
-                Sidepannel_ScroolDoc.scrollHeight ||
-                (children.length ? children[children.length - 1].offsetTop + children[children.length - 1].offsetHeight : 0),
-            maxOffset = Math.max(0, contentHeight - viewport.height);
+            contentBottom = 0,
+            contentHeight,
+            viewportHeight = viewportElement.clientHeight || viewport.height;
+
+        // scrollHeight can report only the clipped height for this absolutely-positioned,
+        // overflow-hidden TV feed. Measure the actual row extent instead.
+        for (var i = 0; i < children.length; i++) {
+            var child = children[i],
+                bottom = child.offsetTop + child.offsetHeight;
+            if (bottom > contentBottom) contentBottom = bottom;
+        }
+
+        contentHeight = Math.max(Sidepannel_ScroolDoc.scrollHeight || 0, contentBottom);
+        var maxOffset = Math.max(0, contentHeight - viewportHeight);
 
         if (rect.top < viewport.top) delta = rect.top - viewport.top;
         else if (rect.bottom > viewport.bottom) delta = rect.bottom - viewport.bottom;
