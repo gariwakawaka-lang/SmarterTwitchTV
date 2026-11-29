@@ -1131,7 +1131,6 @@ public class PlayerActivity extends Activity {
         }
 
         final PlayerView playerView = PlayerObj[0].playerView;
-        final FrameLayout.LayoutParams current = (FrameLayout.LayoutParams) playerView.getLayoutParams();
         // Read the measured position so transitions also start correctly from side-by-side layouts.
         final int startWidth = playerView.getWidth() > 0 ? playerView.getWidth() : ScreenSize.x;
         final int startHeight = playerView.getHeight() > 0 ? playerView.getHeight() : ScreenSize.y;
