@@ -61,6 +61,51 @@ var Sidepannel_PreviewSelectionGeneration = 0;
 /* The browsing scene is hidden while video plays. Reparent its existing feed overlay
  * into scene2 for player mode, then put it back exactly where it came from on close. */
 var Sidepannel_PlayerOverlayState = null;
+var Sidepannel_PlayerModeKeyGuard = null;
+
+function Sidepannel_SetPlayerModeKeyGuard(enabled) {
+    if (!Main_body) return;
+
+    if (!enabled) {
+        if (Sidepannel_PlayerModeKeyGuard) {
+            Main_body.removeEventListener('keydown', Sidepannel_PlayerModeKeyGuard, true);
+            Sidepannel_PlayerModeKeyGuard = null;
+        }
+        return;
+    }
+
+    if (Sidepannel_PlayerModeKeyGuard) return;
+
+    // The player key handler is registered on the same body, and Android TV remotes
+    // can deliver the same key to another legacy owner before the side-panel handler.
+    // Capture the D-pad here and dispatch it exactly once to the feed owner.
+    Sidepannel_PlayerModeKeyGuard = function (event) {
+        if (!Sidepannel_PlayerMode) return;
+        switch (event.keyCode) {
+            case KEY_KEYBOARD_BACKSPACE:
+            case KEY_RETURN:
+            case KEY_3:
+            case KEY_RIGHT:
+            case KEY_LEFT:
+            case KEY_PG_UP:
+            case KEY_UP:
+            case KEY_PG_DOWN:
+            case KEY_DOWN:
+            case KEY_1:
+            case KEY_PLAY:
+            case KEY_PLAYPAUSE:
+            case KEY_KEYBOARD_SPACE:
+            case KEY_ENTER:
+                if (event.preventDefault) event.preventDefault();
+                if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+                Sidepannel_handleKeyDown(event);
+                break;
+            default:
+                break;
+        }
+    };
+    Main_body.addEventListener('keydown', Sidepannel_PlayerModeKeyGuard, true);
+}
 
 function Sidepannel_SetPlayerOverlay(show) {
     var element = Sidepannel_scenefeed || Main_getElementById('scenefeed'),
@@ -672,6 +717,7 @@ function Sidepannel_StartFeed() {
         Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
         Sidepannel_CheckIfIsLiveStartId = null;
         Sidepannel_SetPlayerOverlay(true);
+        Sidepannel_SetPlayerModeKeyGuard(true);
         Sidepannel_ChangeFocusAnimationFinished = true;
     }
     Main_HideElement('navigation-shell');
@@ -780,6 +826,7 @@ function Sidepannel_Hide(PreventCleanQualities, PreservePlayer) {
 
     Main_removeEventListener('keydown', Sidepannel_handleKeyDown);
     Main_removeEventListener('keydown', Sidepannel_handleKeyDownMain);
+    Sidepannel_SetPlayerModeKeyGuard(false);
     if (Sidepannel_PlayerOverlayState) Sidepannel_SetPlayerOverlay(false);
 }
 
