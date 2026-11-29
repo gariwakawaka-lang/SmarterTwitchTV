@@ -402,7 +402,8 @@ Object.assign(mainKeySandbox, {
     AddUser_UserHasToken: () => true,
     KickUser_IsKickOnly: () => false,
     Main_removeEventListener: () => {},
-    Sidepannel_StartFeed: () => { openingFeedCalls++; }
+    Sidepannel_StartFeed: () => { openingFeedCalls++; },
+    Sidepannel_MainKeyLeft: () => { openingFeedCalls++; }
 });
 vm.runInContext(mainKeyNode.print_to_string(), mainKeySandbox);
 mainKeySandbox.Sidepannel_handleKeyDownMain({
