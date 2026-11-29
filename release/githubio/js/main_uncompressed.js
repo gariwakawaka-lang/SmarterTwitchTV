@@ -8447,13 +8447,13 @@
     //Spacing for release maker not trow errors from jshint
     var version = {
         VersionBase: '3.0',
-        publishVersionCode: 409, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
-        ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/409/SmarterPurpleTV_3_0_409.apk',
+        publishVersionCode: 410, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
+        ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/410/SmarterPurpleTV_3_0_410.apk',
         WebVersion: 'November 29 2026',
         WebTag: 810, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
             {
-                title: 'November 29 2026 (Web 810)',
+                title: 'November 29 2026 (Web 810 / APK 410)',
                 changes: ['Player: restore the legacy side-preview ready callback by removing a contradictory player-mode guard']
             },
             {
