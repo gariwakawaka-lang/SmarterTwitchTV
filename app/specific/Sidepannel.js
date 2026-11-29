@@ -51,6 +51,8 @@ var Sidepannel_ChangeFocusAnimationFast = false;
 var Sidepannel_Positions = {};
 
 var Sidepannel_AnimationTimeout = 200; //Same value as side_panel_holder_ani
+var Sidepannel_PreviewMoveTimeoutId;
+var Sidepannel_AnimatePromotion = false;
 // Invalidates delayed preview work whenever the selected feed card changes.
 var Sidepannel_PreviewSelectionGeneration = 0;
 
@@ -639,6 +641,16 @@ function Sidepannel_StartFeed() {
 
     Sidepannel_ShowFeed();
     Sidepannel_HideMain(true);
+
+    if (Sidepannel_PlayerMode && Main_IsOn_OSInterface && Play_isOn && !Main_isStopped) {
+        Main_clearTimeout(Sidepannel_PreviewMoveTimeoutId);
+        Sidepannel_PreviewMoveTimeoutId = Main_setTimeout(function () {
+            if (Sidepannel_PlayerMode && Sidepannel_isShowingUserLive() && Play_isOn && !Main_isStopped) {
+                Sidepannel_SetPlayerViewSidePanel();
+                OSInterface_AnimatePlayerViewSidePanel(true);
+            }
+        }, 350, Sidepannel_PreviewMoveTimeoutId);
+    }
 }
 
 function Sidepannel_ShowFeed() {
@@ -907,11 +919,14 @@ function Sidepannel_ClosePlayerFeed() {
     Sidepannel_PlayerMode = false;
     Main_addEventListener('keydown', Play_handleKeyDown);
 
+    Main_clearTimeout(Sidepannel_PreviewMoveTimeoutId);
     if (hasSelectedPreview && selectedStream && Play_isOn && !Main_isStopped) {
-        // Play_Start consumes Play_PreviewURL/ResponseText and FixViewPosition
-        // promotes the already-running preview to full screen without reloading it.
+        // Play_Start consumes Play_PreviewURL/ResponseText and promotes the
+        // already-running preview to full screen without requesting the stream again.
+        Sidepannel_AnimatePromotion = true;
         Main_OpenLiveStream(selectedStream, Sidepannel_PosFeed, UserLiveFeed_side_ids, Play_handleKeyDown, false);
     } else {
+        Sidepannel_AnimatePromotion = false;
         OSInterface_AnimatePlayerViewSidePanel(false);
     }
 }
