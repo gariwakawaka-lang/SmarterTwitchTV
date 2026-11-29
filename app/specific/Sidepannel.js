@@ -742,6 +742,8 @@ function Sidepannel_Start(callback, forceFeed) {
 
 function Sidepannel_StartFeed() {
     if (Sidepannel_PlayerMode) {
+        // A new panel session invalidates playlist responses from any previous scene.
+        Sidepannel_PreviewSelectionGeneration++;
         // Start a fresh manual-preview session. The current native player remains the preview
         // until OK requests a different channel.
         Sidepannel_PreviewPos = -1;
@@ -1034,6 +1036,9 @@ function Sidepannel_Scroll() {
 }
 
 function Sidepannel_ClosePlayerFeed(openSelected) {
+    // Invalidate every in-flight playlist response before leaving player-feed mode.
+    // Clearing timers alone cannot cancel the network callback already in progress.
+    Sidepannel_PreviewSelectionGeneration++;
     // The side panel is browse-only. Keep the existing main decoder alive while
     // browsing, and only start a different stream after an explicit OK.
     var selectedPosition = Sidepannel_PosFeed,
