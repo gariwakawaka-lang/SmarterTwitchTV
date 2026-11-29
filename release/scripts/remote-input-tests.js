@@ -558,7 +558,7 @@ check(
     !/PlayerObj\[4\]|SetupPlayer\(|Set_PlayerObj\(/.test(nativeSidePanelLayoutBody),
     'opening or closing the feed does not create or start a second preview player'
 );
-const playerFeedStartSource = sidePanelFunction('Sidepannel_StartFeed');
+const playerFeedStartSource = previewFunction('Sidepannel_StartFeed');
 check(
     /Sidepannel_SetPlayerViewSidePanel\(\)/.test(playerFeedStartSource) &&
     /OSInterface_AnimatePlayerViewSidePanel\(true\)/.test(playerFeedStartSource) &&
