@@ -1021,29 +1021,46 @@ function Sidepannel_SetIcons(div, icon, extra_style) {
 var Sidepannel_Scroll_Offset = 0;
 
 function Sidepannel_GetVisibleFeedSize() {
+    if (!Sidepannel_ScroolDoc || !Sidepannel_ScroolDoc.parentElement) return 0;
+
     var viewport = Sidepannel_ScroolDoc.parentElement.getBoundingClientRect(),
         children = Sidepannel_ScroolDoc.children,
         visible = 0;
 
     for (var i = 0; i < children.length; i++) {
         var rect = children[i].getBoundingClientRect();
-        if (rect.bottom > viewport.top && rect.top < viewport.bottom) visible++;
+        if (rect.height > 0 && rect.bottom > viewport.top + 1 && rect.top < viewport.bottom - 1) visible++;
     }
 
     return visible;
 }
 
 function Sidepannel_Scroll() {
+    if (!Sidepannel_ScroolDoc || !Sidepannel_ScroolDoc.parentElement) return;
+
     var children = Sidepannel_ScroolDoc.children,
         selected = children[Sidepannel_PosFeed],
-        viewport = Sidepannel_ScroolDoc.parentElement.getBoundingClientRect();
+        viewportElement = Sidepannel_ScroolDoc.parentElement,
+        viewport = viewportElement.getBoundingClientRect();
 
-    if (!selected) return;
+    if (!selected || !children.length || viewport.height <= 0) return;
 
     var rect = selected.getBoundingClientRect(),
         delta = 0,
-        contentHeight = Sidepannel_ScroolDoc.scrollHeight || (children.length ? children[children.length - 1].offsetTop + children[children.length - 1].offsetHeight : 0),
-        maxOffset = Math.max(0, contentHeight - viewport.height);
+        contentBottom = 0,
+        contentHeight,
+        viewportHeight = viewportElement.clientHeight || viewport.height;
+
+    // scrollHeight can report only the clipped height for this absolutely-positioned,
+    // overflow-hidden TV feed. Measure the actual row extent instead.
+    for (var i = 0; i < children.length; i++) {
+        var child = children[i],
+            bottom = child.offsetTop + child.offsetHeight;
+        if (bottom > contentBottom) contentBottom = bottom;
+    }
+
+    contentHeight = Math.max(Sidepannel_ScroolDoc.scrollHeight || 0, contentBottom);
+    var maxOffset = Math.max(0, contentHeight - viewportHeight);
 
     if (rect.top < viewport.top) delta = rect.top - viewport.top;
     else if (rect.bottom > viewport.bottom) delta = rect.bottom - viewport.bottom;
