@@ -435,6 +435,7 @@ Object.assign(navStressSandbox, {
     Sidepannel_ChangeFocusAnimationFinished: true,
     Sidepannel_PosFeed: 0,
     Sidepannel_GetVisibleFeedSize: () => 5,
+    Sidepannel_GetSize: () => 14,
     UserLiveFeed_loadingData: [false],
     UserLiveFeedobj_UserLivePos: 0,
     Sidepannel_RemoveFocusFeed: () => { navFocusMoves++; },
@@ -444,8 +445,9 @@ Object.assign(navStressSandbox, {
 });
 vm.runInContext(sideHandlerNode.print_to_string(), navStressSandbox);
 for (let key = 0; key < 100; key++) navStressSandbox.Sidepannel_handleKeyDown({keyCode: navStressSandbox.KEY_DOWN});
+check(navStressSandbox.Sidepannel_PosFeed === 13, 'repeated Down reaches the true last feed item instead of wrapping at the visible count');
 for (let key = 0; key < 100; key++) navStressSandbox.Sidepannel_handleKeyDown({keyCode: navStressSandbox.KEY_UP});
-check(navStressSandbox.Sidepannel_PosFeed === 0, '200 rapid D-pad repeats wrap the five-card focus back to its starting item');
+check(navStressSandbox.Sidepannel_PosFeed === 0, 'repeated Up returns focus to the true first feed item without wrapping');
 check(navFocusMoves === 400, 'every rapid arrow repeat moves focus without losing the navigation owner');
 check(navPreviewRequests === 0, 'rapid player-feed navigation never starts playlist or preview work');
 
@@ -599,15 +601,53 @@ staleCallbackSandbox.Sidepannel_OnPreviewError();
 check(staleCallbackSandbox.Sidepannel_PendingPreview !== null,
     'late native error callback cannot mutate a newer player-feed session');
 
-/* The feed viewport stays fixed: scrolling only resets its offset and never animates the list. */
+/* Focus follows the complete feed: the viewport scrolls only when the focused
+ * card leaves it, and the final rows remain reachable instead of wrapping at row 12. */
 const scrollNode = previewAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_Scroll');
 assert.ok(scrollNode, 'Sidepannel_Scroll exists in production source');
-const scrollSandbox = {Sidepannel_ScroolDoc: {style: {transform: 'translateY(-120px)', transition: 'transform 200ms'}}};
+const scrollSandbox = {Sidepannel_PosFeed: 10, Sidepannel_Scroll_Offset: 0};
+const scrollChildren = Array.from({length: 14}, (_, index) => ({
+    offsetTop: index * 50,
+    offsetHeight: 50,
+    getBoundingClientRect: () => ({
+        top: index * 50 - scrollSandbox.Sidepannel_Scroll_Offset,
+        bottom: (index + 1) * 50 - scrollSandbox.Sidepannel_Scroll_Offset
+    })
+}));
+scrollSandbox.Sidepannel_ScroolDoc = {
+    children: scrollChildren,
+    scrollHeight: 700,
+    style: {},
+    parentElement: {getBoundingClientRect: () => ({top: 0, bottom: 250, height: 250})}
+};
 vm.createContext(scrollSandbox);
 vm.runInContext(scrollNode.print_to_string(), scrollSandbox);
 scrollSandbox.Sidepannel_Scroll();
-check(scrollSandbox.Sidepannel_ScroolDoc.style.transform === 'translateY(0)', 'feed cards remain at a fixed vertical position');
-check(scrollSandbox.Sidepannel_ScroolDoc.style.transition === 'none', 'feed list has no scroll animation while focus moves');
+check(scrollSandbox.Sidepannel_Scroll_Offset === 300, 'focus on row 11 scrolls the feed until that row is visible');
+check(scrollSandbox.Sidepannel_ScroolDoc.style.transform === 'translateY(-300px)', 'feed uses a real vertical scroll offset');
+scrollSandbox.Sidepannel_PosFeed = 0;
+scrollSandbox.Sidepannel_Scroll();
+check(scrollSandbox.Sidepannel_Scroll_Offset === 0, 'moving focus back to the first row scrolls the feed to its start');
+const keyHandlerSource = previewFunction('Sidepannel_handleKeyDown');
+check(/Math\.min\(Sidepannel_GetSize\(\)-1,Sidepannel_PosFeed\+1\)/.test(keyHandlerSource),
+    'Down can reach the last feed item instead of wrapping at the visible item count');
+check(!/Sidepannel_GetVisibleFeedSize\(\) - 1/.test(keyHandlerSource),
+    'Up/Down navigation is not limited to the currently visible rows');
+
+/* Compact player-feed layout keeps the channel rail narrow and uses the existing
+ * PlayerView's thumbnail rectangle as a small live preview, with details below. */
+const compactFeedCss = fs.readFileSync('app/index.html', 'utf8');
+const compactFeedSource = fs.readFileSync('app/specific/Sidepannel.js', 'utf8');
+check(/\.player_feed_compact \.side_panel\s*\{[^}]*width:\s*22%/s.test(compactFeedCss),
+    'player-feed mode uses a narrower channel rail');
+check(/\.player_feed_compact \.stream_thumbnail_side\s*\{[^}]*width:\s*27%/s.test(compactFeedCss),
+    'player-feed mode renders a compact mini-player target');
+check(/\.player_feed_compact \.side_panel_feed_thumb_text_holder\s*\{[^}]*position:\s*absolute/s.test(compactFeedCss),
+    'stream details stay in a compact bottom information strip');
+check(/feed\.className\.indexOf\('player_feed_compact'\)/.test(compactFeedSource),
+    'compact layout is enabled only while the live feed is over the player');
+check(/state\.element\.className\.replace\(\/\\s\*player_feed_compact/.test(compactFeedSource),
+    'original feed layout class is restored when the panel closes');
 
 /* The player-feed handoff must be a single resize of the existing PlayerView, not
  * a frame-by-frame ValueAnimator relayout that can make TV SurfaceView rendering flicker. */

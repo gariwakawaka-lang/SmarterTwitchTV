@@ -1639,6 +1639,76 @@
                 transition: opacity 300ms cubic-bezier(0.4, 0, 0.2, 1) 0s;
             }
 
+            /* Compact live-feed layout shown over the active player. The native
+               PlayerView uses the thumbnail rectangle below as its single video target. */
+            .player_feed_compact .side_panel {
+                width: 22%;
+                left: 0;
+                background: rgba(11, 10, 14, 0.96);
+            }
+
+            .player_feed_compact #side_panel_feed_holder {
+                width: 98%;
+                margin-left: 2%;
+            }
+
+            .player_feed_compact #side_panel_new_row_1 {
+                width: 98% !important;
+                background: transparent !important;
+            }
+
+            .player_feed_compact .side_panel_feed_top {
+                font-size: 62%;
+                margin-top: 0.5%;
+                margin-bottom: 0.5%;
+            }
+
+            .player_feed_compact .side_panel_feed_thumb {
+                width: 75%;
+                height: 97.5%;
+                top: 2.1%;
+                left: 24.3%;
+                border-radius: 0.35em;
+                background: rgba(11, 10, 14, 0.97);
+            }
+
+            .player_feed_compact .stream_thumbnail_side {
+                position: absolute;
+                width: 27%;
+                padding-bottom: 15.15%;
+                top: 56%;
+                left: 0;
+                border: 0.1em solid rgba(188, 160, 255, 0.7);
+                border-radius: 0.35em;
+                box-sizing: border-box;
+                box-shadow: 0 0.35em 1.2em rgba(0, 0, 0, 0.55);
+            }
+
+            .player_feed_compact .side_panel_feed_thumb_text_holder {
+                position: absolute;
+                left: 0;
+                bottom: 0;
+                width: 98%;
+                height: 20%;
+                padding: 0.8%;
+                font-size: 82%;
+                background: rgba(21, 18, 28, 0.94);
+                border-top: 0.08em solid #2b2438;
+            }
+
+            .player_feed_compact .side_panel_feed_thumb_title_text {
+                max-height: 1.6em;
+                font-size: 88%;
+            }
+
+            .player_feed_compact #sidepannel_counter {
+                display: none !important;
+            }
+
+            .player_feed_compact .side_panel_feed_number {
+                font-size: 46%;
+            }
+
             .side_panel_dialog {
                 text-align: center;
                 margin-left: 24.5%;
