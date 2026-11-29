@@ -906,7 +906,7 @@ function Sidepannel_GetVisibleFeedSize() {
     return visible;
 }
 
-function Sidepannel_Scroll(skipAnimation) {
+function Sidepannel_Scroll() {
     // Keep the feed cards fixed. Only the focus class moves between visible cards.
     Sidepannel_ScroolDoc.style.transition = 'none';
     Sidepannel_ScroolDoc.style.transform = 'translateY(0)';
