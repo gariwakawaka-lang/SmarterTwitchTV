@@ -27,7 +27,7 @@ jobs:
             - name: Read version
               id: version
               run: |
-                  code=$(grep -oP 'publishVersionCode:\\s*\\K[0-9]+' apk/versions.gradle)
+                  code=$(grep -oP 'publishVersionCode:\s*\K[0-9]+' apk/versions.gradle)
                   echo "code=$code" >> "$GITHUB_OUTPUT"
 
             - uses: actions/setup-node@v4
@@ -78,8 +78,8 @@ jobs:
                   ks="$RUNNER_TEMP/sptv-release.jks"
                   echo "$SPTV_KEYSTORE_BASE64" | base64 -d > "$ks"
                   "$bt/zipalign" -p -f 4 apk/app/build/outputs/apk/ota/app-ota-unsigned.apk "$RUNNER_TEMP/ota-aligned.apk"
-                  "$bt/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" \\
-                      --ks-pass env:SPTV_KEYSTORE_PASSWORD --key-pass env:SPTV_KEY_PASSWORD \\
+                  "$bt/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" \
+                      --ks-pass env:SPTV_KEYSTORE_PASSWORD --key-pass env:SPTV_KEY_PASSWORD \
                       --out "SmarterPurpleTV_OTA_test_v${{ steps.version.outputs.code }}.apk" "$RUNNER_TEMP/ota-aligned.apk"
                   "$bt/apksigner" verify --verbose "SmarterPurpleTV_OTA_test_v${{ steps.version.outputs.code }}.apk"
                   sha256sum "SmarterPurpleTV_OTA_test_v${{ steps.version.outputs.code }}.apk" | tee ota-sha256.txt
