@@ -416,7 +416,9 @@ function Sidepannel_CheckIfIsLiveSTop(PreventCleanQualities) {
         // not-yet-promoted staging decoder. Otherwise its first-frame callback can
         // replace the video for a card that is no longer selected.
         if (Sidepannel_PlayerMode && Sidepannel_PendingPreview) {
-            OSInterface_ClearSidePanelPlayer();
+            // The unpromoted candidate lives in PlayerObj[4]. ClearFeedPlayer
+            // cancels that staging decoder without touching the promoted main player.
+            OSInterface_ClearFeedPlayer();
             Sidepannel_PendingPreview = null;
         }
 
