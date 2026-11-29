@@ -49,6 +49,12 @@ jobs:
                   node release/scripts/maker.js jsh
                   node release/scripts/maker.js
 
+            - name: Embed the tested web bundle into the OTA APK
+              run: |
+                  rm -rf apk/app/src/main/assets/release
+                  mkdir -p apk/app/src/main/assets/release
+                  rsync -a --exclude temp_maker/ release/ apk/app/src/main/assets/release/
+
             - uses: actions/setup-java@v4
               with:
                   distribution: temurin
