@@ -895,6 +895,10 @@ function Sidepannel_SetIcons(div, icon, extra_style) {
 var Sidepannel_Scroll_Offset = 0;
 
 function Sidepannel_GetVisibleFeedSize() {
+    // Reset any transform left by an earlier feed session before measuring the fixed viewport.
+    Sidepannel_ScroolDoc.style.transition = 'none';
+    Sidepannel_ScroolDoc.style.transform = 'translateY(0)';
+
     var viewport = Sidepannel_ScroolDoc.parentElement.getBoundingClientRect(),
         children = Sidepannel_ScroolDoc.children,
         visible = 0;
