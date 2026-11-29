@@ -13,6 +13,7 @@ permissions:
     contents: read
 
 # Build every synchronized PR revision; this workflow is intentionally isolated from master.
+# Manual feed preview v2 adds explicit-OK and fixed-list regression coverage.
 concurrency:
     group: experimental-android-tv-${{ github.event.pull_request.number }}
     cancel-in-progress: true
