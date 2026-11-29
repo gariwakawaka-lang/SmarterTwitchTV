@@ -27,8 +27,9 @@ final class OtaUpdater {
     private static final String TAG = "SPTV-OTA";
     private static final String MANIFEST_URL =
         "https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/ota-latest/ota-manifest.json";
-    private static final int CONNECT_TIMEOUT_MS = 15000;
-    private static final int READ_TIMEOUT_MS = 30000;
+    private static final int CONNECT_TIMEOUT_MS = 30000;
+    private static final int READ_TIMEOUT_MS = 180000;
+    private static final int APK_DOWNLOAD_ATTEMPTS = 3;
     private static final long MAX_APK_BYTES = 100L * 1024L * 1024L;
     private static final long INSTALL_TIMEOUT_SECONDS = 120L;
 
@@ -130,6 +131,9 @@ final class OtaUpdater {
             connection.setReadTimeout(READ_TIMEOUT_MS);
             connection.setInstanceFollowRedirects(true);
             connection.setRequestProperty("Cache-Control", "no-cache");
+            connection.setRequestProperty("User-Agent", "SmarterPurpleTV-OTA/1.0");
+            connection.setRequestProperty("Accept", "application/json, */*");
+            connection.setRequestProperty("Accept-Encoding", "identity");
             int status = connection.getResponseCode();
             Log.i(TAG, "Manifest HTTP status=" + status);
             if (status != HttpURLConnection.HTTP_OK) throw new Exception("Manifest HTTP " + status);
@@ -158,6 +162,29 @@ final class OtaUpdater {
     }
 
     private static long downloadAndVerify(String url, File destination, String expectedHash) throws Exception {
+        Exception lastError = null;
+        for (int attempt = 1; attempt <= APK_DOWNLOAD_ATTEMPTS; attempt++) {
+            try {
+                Log.i(TAG, "APK download attempt " + attempt + "/" + APK_DOWNLOAD_ATTEMPTS);
+                return downloadAndVerifyOnce(url, destination, expectedHash);
+            } catch (Exception e) {
+                lastError = e;
+                Log.w(TAG, "APK download attempt " + attempt + " failed: " + e.getMessage());
+                if (attempt < APK_DOWNLOAD_ATTEMPTS) {
+                    try {
+                        Thread.sleep(attempt * 3000L);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw interrupted;
+                    }
+                }
+            }
+        }
+        throw new Exception("APK download failed after " + APK_DOWNLOAD_ATTEMPTS + " attempts: "
+            + (lastError == null ? "unknown error" : lastError.getMessage()), lastError);
+    }
+
+    private static long downloadAndVerifyOnce(String url, File destination, String expectedHash) throws Exception {
         HttpURLConnection connection = null;
         InputStream input = null;
         OutputStream output = null;
@@ -167,8 +194,12 @@ final class OtaUpdater {
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(READ_TIMEOUT_MS);
             connection.setInstanceFollowRedirects(true);
+            connection.setRequestProperty("User-Agent", "SmarterPurpleTV-OTA/1.0");
+            connection.setRequestProperty("Accept", "application/vnd.android.package-archive, application/octet-stream, */*");
+            connection.setRequestProperty("Accept-Encoding", "identity");
+            connection.setRequestProperty("Cache-Control", "no-cache");
             int status = connection.getResponseCode();
-            Log.i(TAG, "APK HTTP status=" + status);
+            Log.i(TAG, "APK HTTP status=" + status + ", finalUrl=" + connection.getURL());
             if (status != HttpURLConnection.HTTP_OK) throw new Exception("APK download HTTP " + status);
             int declaredLength = connection.getContentLength();
             if (declaredLength > MAX_APK_BYTES) throw new Exception("APK exceeds 100 MiB limit");
