@@ -135,9 +135,11 @@ function Sidepannel_RemoveFocusMain() {
 }
 
 function Sidepannel_AddFocusLiveFeed(skipAnimation) {
-    var size = Sidepannel_GetSize();
+    var size = Sidepannel_GetSize(),
+        visibleSize = Sidepannel_GetVisibleFeedSize();
 
     if (size) {
+        if (visibleSize && Sidepannel_PosFeed >= visibleSize) Sidepannel_PosFeed = visibleSize - 1;
         Main_AddClass(UserLiveFeed_side_ids[0] + Sidepannel_PosFeed, 'side_panel_div_focused');
         Sidepannel_Scroll(skipAnimation);
         Sidepannel_UpdateThumb();
@@ -892,39 +894,23 @@ function Sidepannel_SetIcons(div, icon, extra_style) {
 
 var Sidepannel_Scroll_Offset = 0;
 
+function Sidepannel_GetVisibleFeedSize() {
+    var viewport = Sidepannel_ScroolDoc.parentElement.getBoundingClientRect(),
+        children = Sidepannel_ScroolDoc.children,
+        visible = 0;
+
+    for (var i = 0; i < children.length; i++) {
+        var rect = children[i].getBoundingClientRect();
+        if (rect.bottom > viewport.top && rect.top < viewport.bottom) visible++;
+    }
+
+    return visible;
+}
+
 function Sidepannel_Scroll(skipAnimation) {
-    var value = '0', //default
-        center = 6;
-
-    if (Sidepannel_PosFeed > center) {
-        //Start scrolling in the middle
-        if (Sidepannel_PosFeed < Sidepannel_GetSize() - center) {
-            value = Main_getElementById(UserLiveFeed_side_ids[3] + (Sidepannel_PosFeed - center)).offsetTop;
-        } else if (Sidepannel_GetSize() - center - center > 0) {
-            //if we are in the 7 left
-
-            value = Main_getElementById(UserLiveFeed_side_ids[3] + (Sidepannel_GetSize() - center * 2 - Sidepannel_Scroll_Offset)).offsetTop;
-        }
-    }
-
-    if (!skipAnimation && Sidepannel_ChangeFocusAnimationFinished && Screens_SettingDoAnimations && !Sidepannel_ChangeFocusAnimationFast) {
-        Sidepannel_ChangeFocusAnimationFinished = false;
-        Sidepannel_ChangeFocusAnimationFast = true;
-
-        Sidepannel_ScroolDoc.style.transition = '';
-
-        Main_setTimeout(
-            function () {
-                Sidepannel_ChangeFocusAnimationFinished = true;
-            },
-            Sidepannel_AnimationTimeout //Same value as side_panel_holder_ani
-        );
-    } else {
-        if (skipAnimation) Sidepannel_ChangeFocusAnimationFast = false;
-        Sidepannel_ScroolDoc.style.transition = 'none';
-    }
-
-    Sidepannel_ScroolDoc.style.transform = 'translateY(-' + value / BodyfontSize + 'em)';
+    // Keep the feed cards fixed. Only the focus class moves between visible cards.
+    Sidepannel_ScroolDoc.style.transition = 'none';
+    Sidepannel_ScroolDoc.style.transform = 'translateY(0)';
 }
 
 function Sidepannel_ClosePlayerFeed() {
@@ -1011,7 +997,7 @@ function Sidepannel_handleKeyDown(event) {
         case KEY_DOWN:
             if (
                 Sidepannel_ChangeFocusAnimationFinished &&
-                Sidepannel_PosFeed < Sidepannel_GetSize() - 1 &&
+                Sidepannel_PosFeed < Sidepannel_GetVisibleFeedSize() - 1 &&
                 !UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos]
             ) {
                 Sidepannel_RemoveFocusFeed();
