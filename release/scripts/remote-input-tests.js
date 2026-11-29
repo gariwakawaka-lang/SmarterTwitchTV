@@ -327,28 +327,35 @@ function mockParent() {
 const originalParent = mockParent();
 const playerScene = mockParent();
 const followingSibling = {parentNode: null};
-const overlayElement = {
-    parentNode: null,
-    style: {
-        position: '', top: '', left: '', width: '', height: '',
-        transform: 'translateY(-100%)', zIndex: '', pointerEvents: '', opacity: '', background: '#0b0a0e'
-    }
-};
-Object.defineProperty(overlayElement, 'nextSibling', {
-    get() {
-        const siblings = this.parentNode ? this.parentNode.children : [];
-        return siblings[siblings.indexOf(this) + 1] || null;
-    }
+function mockOverlayElement(parent, styles) {
+    const element = {parentNode: null, style: styles};
+    Object.defineProperty(element, 'nextSibling', {
+        get() {
+            const siblings = this.parentNode ? this.parentNode.children : [];
+            return siblings[siblings.indexOf(this) + 1] || null;
+        }
+    });
+    if (parent) parent.appendChild(element);
+    return element;
+}
+const overlayElement = mockOverlayElement(originalParent, {
+    position: '', top: '', left: '', width: '', height: '',
+    transform: 'translateY(-100%)', zIndex: '', pointerEvents: '', opacity: '', background: '#0b0a0e'
 });
-originalParent.appendChild(overlayElement);
+const panelElement = mockOverlayElement(originalParent, {
+    position: '', top: '', left: '', width: '240px', height: '100%',
+    transform: 'translateX(-100%)', zIndex: '', pointerEvents: '', opacity: '', background: '#111'
+});
 originalParent.appendChild(followingSibling);
 Object.assign(s, {
     Sidepannel_scenefeed: overlayElement,
+    Sidepannel_SidepannelDoc: panelElement,
     Sidepannel_PlayerOverlayState: null,
     Main_Scene2Doc: playerScene
 });
-check(s.Sidepannel_SetPlayerOverlay(true), 'player feed overlay moves into scene2');
+check(s.Sidepannel_SetPlayerOverlay(true), 'player feed and channel rail move into scene2');
 check(overlayElement.parentNode === playerScene, 'player feed is no longer trapped in hidden scene1');
+check(panelElement.parentNode === playerScene, 'channel rail is no longer trapped in hidden scene1');
 check(
     overlayElement.style.transform === 'none' &&
     overlayElement.style.top === '0' &&
@@ -356,14 +363,26 @@ check(
     overlayElement.style.background === 'transparent',
     'player feed overlay is placed visibly above the video without painting over it'
 );
-check(s.Sidepannel_SetPlayerOverlay(false), 'closing the panel restores the feed overlay');
+check(
+    panelElement.style.transform === 'translateX(-100%)' &&
+    panelElement.style.width === '240px' &&
+    panelElement.style.zIndex === '50',
+    'channel rail keeps its slide transform and dimensions above the feed'
+);
+check(s.Sidepannel_SetPlayerOverlay(false), 'closing the panel restores both feed elements');
 check(overlayElement.parentNode === originalParent, 'feed DOM returns to its original scene1 parent');
+check(panelElement.parentNode === originalParent, 'channel rail DOM returns to its original scene1 parent');
 check(
     overlayElement.style.transform === 'translateY(-100%)' &&
     overlayElement.style.position === '' &&
     overlayElement.style.zIndex === '' &&
-    overlayElement.style.background === '#0b0a0e',
-    'original feed layout styles are restored'
+    overlayElement.style.background === '#0b0a0e' &&
+    panelElement.style.transform === 'translateX(-100%)' &&
+    panelElement.style.width === '240px' &&
+    panelElement.style.position === '' &&
+    panelElement.style.zIndex === '' &&
+    panelElement.style.background === '#111',
+    'original feed and channel rail layout styles are restored'
 );
 
 /* In player-feed preview mode, OK requests a preview; Back and Right close the panel. */
