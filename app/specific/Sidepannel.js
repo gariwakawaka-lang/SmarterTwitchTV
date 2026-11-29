@@ -52,6 +52,7 @@ var Sidepannel_Positions = {};
 
 var Sidepannel_AnimationTimeout = 200; //Same value as side_panel_holder_ani
 var Sidepannel_PreviewMoveTimeoutId;
+var Sidepannel_PreviewPos = -1;
 var Sidepannel_AnimatePromotion = false;
 // Invalidates delayed preview work whenever the selected feed card changes.
 var Sidepannel_PreviewSelectionGeneration = 0;
@@ -406,6 +407,7 @@ function Sidepannel_CheckIfIsLiveResult(StreamData, x, y) {
                 Play_PreviewURL = StreamData.url;
                 Play_PreviewResponseText = StreamData.responseText;
                 Play_PreviewId = StreamInfo[14];
+                Sidepannel_PreviewPos = Sidepannel_PosFeed;
 
                 if (!Sidepannel_PlayerViewSidePanelSet) {
                     Sidepannel_SetPlayerViewSidePanel();
@@ -913,7 +915,8 @@ function Sidepannel_Scroll(skipAnimation) {
 function Sidepannel_ClosePlayerFeed() {
     // Preserve the currently playing stream while closing the browsing overlay.
     var hasSelectedPreview = Boolean(Play_PreviewId),
-        selectedStream = Sidepannel_GetObj();
+        previewPosition = Sidepannel_PreviewPos >= 0 ? Sidepannel_PreviewPos : Sidepannel_PosFeed,
+        selectedStream = Sidepannel_GetObjPos(previewPosition);
 
     Sidepannel_Hide(false, true);
     Sidepannel_PlayerMode = false;
@@ -924,7 +927,7 @@ function Sidepannel_ClosePlayerFeed() {
         // Play_Start consumes Play_PreviewURL/ResponseText and promotes the
         // already-running preview to full screen without requesting the stream again.
         Sidepannel_AnimatePromotion = true;
-        Main_OpenLiveStream(selectedStream, Sidepannel_PosFeed, UserLiveFeed_side_ids, Play_handleKeyDown, false);
+        Main_OpenLiveStream(selectedStream, previewPosition, UserLiveFeed_side_ids, Play_handleKeyDown, false);
     } else {
         Sidepannel_AnimatePromotion = false;
         OSInterface_AnimatePlayerViewSidePanel(false);
