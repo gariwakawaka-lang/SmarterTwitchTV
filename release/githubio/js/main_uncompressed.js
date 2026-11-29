@@ -8450,8 +8450,12 @@
         publishVersionCode: 409, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
         ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/409/SmarterPurpleTV_3_0_409.apk',
         WebVersion: 'November 29 2026',
-        WebTag: 809, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+        WebTag: 810, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
         changelog: [
+            {
+                title: 'November 29 2026 (Web 810)',
+                changes: ['Player: restore the legacy side-preview ready callback by removing a contradictory player-mode guard']
+            },
             {
                 title: 'November 29 2026 (Web 809)',
                 changes: ['Player: keep compact live-feed channel cards and their number badges above overlapping preview and background layers']
@@ -55609,12 +55613,7 @@ https://video-weaver.sao03.hls.ttvnw.net/v1/playlist/C.m3u8 09:36:20.90
         if (Sidepannel_PlayerMode) return;
 
         var pending = Sidepannel_PendingPreview;
-        if (
-            !pending ||
-            !Sidepannel_PlayerMode ||
-            pending.generation !== Sidepannel_PreviewSelectionGeneration ||
-            pending.position !== Sidepannel_PosFeed
-        ) {
+        if (!pending || pending.generation !== Sidepannel_PreviewSelectionGeneration || pending.position !== Sidepannel_PosFeed) {
             return;
         }
 
