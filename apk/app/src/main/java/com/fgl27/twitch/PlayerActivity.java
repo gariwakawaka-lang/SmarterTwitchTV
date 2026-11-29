@@ -21,6 +21,7 @@
 package com.fgl27.twitch;
 
 import android.Manifest;
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.Activity;
@@ -53,6 +54,7 @@ import android.view.ViewGroup;
 import android.view.ViewGroup.LayoutParams;
 import android.view.WindowManager;
 import android.view.animation.LinearInterpolator;
+import android.view.animation.DecelerateInterpolator;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.SslErrorHandler;
@@ -221,6 +223,7 @@ public class PlayerActivity extends Activity {
     private FrameLayout.LayoutParams[] MultiStreamPlayerViewLayout;
     //the default size for the side panel players
     private FrameLayout.LayoutParams PlayerViewSidePanel;
+    private ValueAnimator SidePanelLayoutAnimator;
     private FrameLayout.LayoutParams PlayerViewScreensLayout;
     //Base frame holders
     private FrameLayout PreviewHolder;
@@ -1114,6 +1117,67 @@ public class PlayerActivity extends Activity {
         if (IsInAutoMode) {
             PlayerObjUpdateTrackSelector(0, 0);
         }
+    }
+
+    // Move the existing main PlayerView between fullscreen and the feed preview slot.
+    // The ExoPlayer instance and its surface stay alive, so opening the feed does not reload HLS.
+    private void animatePlayerViewSidePanel(boolean toSidePanel) {
+        if (PlayerObj[0].playerView == null || PlayerObj[0].player == null) return;
+        if (toSidePanel && PlayerViewSidePanel == null) return;
+
+        if (SidePanelLayoutAnimator != null) {
+            SidePanelLayoutAnimator.cancel();
+            SidePanelLayoutAnimator = null;
+        }
+
+        final PlayerView playerView = PlayerObj[0].playerView;
+        final FrameLayout.LayoutParams current = (FrameLayout.LayoutParams) playerView.getLayoutParams();
+        final int startWidth = current.width > 0 ? current.width : ScreenSize.x;
+        final int startHeight = current.height > 0 ? current.height : ScreenSize.y;
+        final int startLeft = current.leftMargin;
+        final int startBottom = current.bottomMargin;
+
+        final int endWidth = toSidePanel ? PlayerViewSidePanel.width : ScreenSize.x;
+        final int endHeight = toSidePanel ? PlayerViewSidePanel.height : ScreenSize.y;
+        final int endLeft = toSidePanel ? PlayerViewSidePanel.leftMargin : 0;
+        final int endBottom = toSidePanel ? PlayerViewSidePanel.bottomMargin : 0;
+
+        if (toSidePanel) {
+            VideoWebHolder.bringChildToFront(VideoHolder);
+        }
+
+        SidePanelLayoutAnimator = ValueAnimator.ofFloat(0f, 1f);
+        SidePanelLayoutAnimator.setDuration(320);
+        SidePanelLayoutAnimator.setInterpolator(new DecelerateInterpolator());
+        SidePanelLayoutAnimator.addUpdateListener(animation -> {
+            float fraction = (float) animation.getAnimatedValue();
+            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) playerView.getLayoutParams();
+            params.width = startWidth + Math.round((endWidth - startWidth) * fraction);
+            params.height = startHeight + Math.round((endHeight - startHeight) * fraction);
+            params.leftMargin = startLeft + Math.round((endLeft - startLeft) * fraction);
+            params.bottomMargin = startBottom + Math.round((endBottom - startBottom) * fraction);
+            params.gravity = Gravity.LEFT | Gravity.BOTTOM;
+            playerView.setLayoutParams(params);
+        });
+        SidePanelLayoutAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(android.animation.Animator animation) {
+                if (toSidePanel) {
+                    playerView.setLayoutParams(new FrameLayout.LayoutParams(PlayerViewSidePanel));
+                    PlayerObj[0].isScreenPreview = true;
+                } else {
+                    playerView.setLayoutParams(new FrameLayout.LayoutParams(PlayerViewDefaultSize));
+                    PlayerObj[0].isScreenPreview = false;
+                    PlayerObj[0].Type = 1;
+                    if (PlayerObj[0].player != null) {
+                        LoadUrlWebView("javascript:smartTwitchTV.Play_UpdateDuration(" + PlayerObj[0].player.getDuration() + ")");
+                    }
+                    MainThreadHandler.postDelayed(() -> VideoWebHolder.bringChildToFront(mWebView), 100);
+                }
+                SidePanelLayoutAnimator = null;
+            }
+        });
+        SidePanelLayoutAnimator.start();
     }
 
     private void updateVideSizePP(boolean FullScreen) {
@@ -3389,6 +3453,11 @@ public class PlayerActivity extends Activity {
         @JavascriptInterface
         public void SetPlayerViewSidePanel(float bottom, float right, float left, int web_height) {
             PlayerViewSidePanel = Tools.BasePreviewLayout(bottom, right, left, web_height, ScreenSize, false);
+        }
+
+        @JavascriptInterface
+        public void AnimatePlayerViewSidePanel(boolean toSidePanel) {
+            runOnUiThread(() -> animatePlayerViewSidePanel(toSidePanel));
         }
 
         @JavascriptInterface
