@@ -1080,7 +1080,7 @@ function Sidepannel_ClosePlayerFeed(openSelected) {
         activePreviewId = Sidepannel_ActivePreviewId,
         previewChanged = Boolean(activePreviewId && originalId && !Main_A_equals_B(activePreviewId, originalId)),
         shouldOpenSelected = Boolean(openSelected && selectedStream && selectedId &&
-            (!Main_A_equals_B(selectedId, originalId) || previewChanged)),
+            !Main_A_equals_B(selectedId, activePreviewId)),
         shouldRestoreOriginal = Boolean(!openSelected && previewChanged && originalStream);
 
     Main_clearTimeout(Sidepannel_PreviewMoveTimeoutId);
