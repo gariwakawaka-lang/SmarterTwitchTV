@@ -21,11 +21,19 @@
 //Spacing for release maker not trow errors from jshint
 var version = {
     VersionBase: '3.0',
-    publishVersionCode: 402, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
-    ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/402/SmarterPurpleTV_3_0_402.apk',
+    publishVersionCode: 403, //Always update (+1 to current value) Main_version_java after update publishVersionCode or a major update of the apk is released
+    ApkUrl: 'https://github.com/gariwakawaka-lang/SmarterTwitchTV/releases/download/403/SmarterPurpleTV_3_0_403.apk',
     WebVersion: 'November 29 2026',
-    WebTag: 803, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
+    WebTag: 804, //Always update (+1 to current value) Main_version_web after update Main_minversion or a major update of the web part of the app
     changelog: [
+        {
+            title: 'November 29 2026 (Web 804)',
+            changes: [
+                'Player: make the live-feed channel rail narrower and move the existing main video into a small preview window at the lower-left of the player area',
+                'Player: keep the selected channel details in a compact information strip instead of letting the preview card dominate the screen',
+                'Player: fix live-feed scrolling so Up/Down can reach every channel, including entries after the last initially visible row; focus stops at the real first and last item'
+            ]
+        },
         {
             title: 'November 29 2026 (Web 803)',
             changes: [
