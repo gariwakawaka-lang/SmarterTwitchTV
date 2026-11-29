@@ -616,7 +616,15 @@ function Sidepannel_Go(GoTo) {
 
 function Sidepannel_Start(callback, forceFeed) {
     Sidepannel_Callback = callback;
-    Sidepannel_PlayerMode = typeof Play_handleKeyDown !== 'undefined' && callback === Play_handleKeyDown;
+    // The player explicitly opens this feed with forceFeed=true. Do not rely only
+    // on function identity here: wrappers and remote-key dispatch can pass an
+    // equivalent callback while the live player is already active.
+    Sidepannel_PlayerMode = Boolean(
+        Play_isOn &&
+        !Main_isStopped &&
+        Main_isScene2DocVisible() &&
+        (forceFeed || (typeof Play_handleKeyDown !== 'undefined' && callback === Play_handleKeyDown))
+    );
     Main_removeEventListener('keydown', Sidepannel_Callback);
     if (!Sidepannel_IsMain || forceFeed) {
         if (AddUser_UserHasToken() || KickUser_IsKickOnly()) {
