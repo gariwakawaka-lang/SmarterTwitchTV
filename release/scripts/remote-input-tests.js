@@ -503,6 +503,7 @@ Object.assign(closeSandbox, {
     Sidepannel_PendingPreview: null,
     Sidepannel_ManualPreviewPending: false,
     Sidepannel_PreviewPos: -1,
+    Sidepannel_PreviewSelectionGeneration: 41,
     Sidepannel_AnimatePromotion: false,
     Main_IsOn_OSInterface: true,
     Play_isOn: true,
@@ -519,6 +520,7 @@ vm.createContext(closeSandbox);
 vm.runInContext(previewFunction('Sidepannel_ClosePlayerFeed'), closeSandbox);
 closeSandbox.Sidepannel_ClosePlayerFeed(false);
 check(restoredPlayer === 1 && reopenedStream === 0, 'Back/Right restores the existing player without starting another stream');
+check(closeSandbox.Sidepannel_PreviewSelectionGeneration === 42, 'closing the feed invalidates all in-flight playlist callbacks');
 
 /* Closing a player-feed session invalidates network callbacks already in flight. */
 const staleCallbackSandbox = {};
@@ -572,6 +574,10 @@ check(
 check(
     /playerView\.setLayoutParams\(new FrameLayout\.LayoutParams\(PlayerViewDefaultSize\)\)/.test(nativeSidePanelLayoutBody),
     'closing the feed restores the same main PlayerView to fullscreen bounds'
+);
+check(
+    /playerView\\.setKeepContentOnPlayerReset\\(false\\)/.test(nativeSidePanelLayoutBody),
+    'closing the feed restores the main PlayerView reset behavior'
 );
 check(
     !/PlayerObj\[4\]|SetupPlayer\(|Set_PlayerObj\(/.test(nativeSidePanelLayoutBody),
