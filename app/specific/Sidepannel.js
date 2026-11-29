@@ -168,8 +168,8 @@ function Sidepannel_AddFocusLiveFeed(skipAnimation) {
     Main_SaveValuesWithTimeout();
 }
 
-function Sidepannel_RemoveFocusFeed(PreventCleanQualities) {
-    Sidepannel_CheckIfIsLiveSTop(PreventCleanQualities);
+function Sidepannel_RemoveFocusFeed(PreventCleanQualities, PreservePlayer) {
+    Sidepannel_CheckIfIsLiveSTop(PreventCleanQualities || PreservePlayer);
 
     if (Sidepannel_ObjNotNull() && !UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos]) {
         Main_RemoveClass(UserLiveFeed_side_ids[0] + Sidepannel_PosFeed, 'side_panel_div_focused');
@@ -307,31 +307,12 @@ function Sidepannel_ThumbInfoUpdate(obj, checkResult) {
 
 function Sidepannel_UpdateThumb() {
     Sidepannel_PreviewSelectionGeneration++;
-    // Keep the large browse card hidden over the main video, but retain the native
-    // side-player preview while the user moves through the stream list.
+    // In player mode, browsing only moves focus. A stream is requested explicitly with OK.
     if (Sidepannel_PlayerMode) {
-        // Keep the stream information card visible below the native preview.
-        // The native player covers the thumbnail area; title/game/viewer details
-        // remain visible in the text area underneath it.
         Main_RemoveClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
         Sidepannel_UpdateThumbDiv();
-        if (
-            Sidepannel_isShowingUserLive() &&
-            !Main_isStopped &&
-            Main_IsOn_OSInterface &&
-            Settings_Obj_default('show_side_player') &&
-            Sidepannel_ObjNotNull()
-        ) {
-            var playerModeChannelId = UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed][14];
-            if (Play_PreviewId && Main_A_equals_B(playerModeChannelId, Play_PreviewId)) {
-                // Returning to the preview that is already playing cancels a stale pending switch.
-                Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
-                Sidepannel_CheckIfIsLiveStartId = null;
-            } else if (!Play_PreviewVideoEnded) {
-                Sidepannel_CheckIfIsLiveStart();
-            }
-            Play_PreviewVideoEnded = false;
-        }
+        Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
+        Sidepannel_CheckIfIsLiveStartId = null;
         return;
     }
 
@@ -731,7 +712,7 @@ function Sidepannel_HideMain(hideAll) {
     Sidepannel_MovelDiv.style.transform = 'translateX(-' + (pos / BodyfontSize + Sidepannel_OffsetMovelTransform) + 'em)';
 }
 
-function Sidepannel_Hide(PreventCleanQualities) {
+function Sidepannel_Hide(PreventCleanQualities, PreservePlayer) {
     Navigation_Close(false);
     if (!PreventCleanQualities) {
         Sidepannel_HideMain();
@@ -740,15 +721,15 @@ function Sidepannel_Hide(PreventCleanQualities) {
         Main_AddClassWithEle(Sidepannel_ThumbDoc, 'opacity_zero');
         Sidepannel_Hidecenefeed();
     }
-    Sidepannel_HideEle(PreventCleanQualities);
+    Sidepannel_HideEle(PreventCleanQualities, false, PreservePlayer);
 
     Main_removeEventListener('keydown', Sidepannel_handleKeyDown);
     Main_removeEventListener('keydown', Sidepannel_handleKeyDownMain);
     if (Sidepannel_PlayerOverlayState) Sidepannel_SetPlayerOverlay(false);
 }
 
-function Sidepannel_HideEle(PreventCleanQualities, full) {
-    Sidepannel_RemoveFocusFeed(PreventCleanQualities);
+function Sidepannel_HideEle(PreventCleanQualities, full, PreservePlayer) {
+    Sidepannel_RemoveFocusFeed(PreventCleanQualities, PreservePlayer);
 
     if (!PreventCleanQualities) {
         Main_AddClassWithEle(Sidepannel_SidepannelDoc, full ? 'side_panel_hide_full' : 'side_panel_hide');
@@ -918,18 +899,20 @@ function Sidepannel_Scroll(skipAnimation) {
 }
 
 function Sidepannel_ClosePlayerFeed() {
-    // Capture this before Hide clears the preview bookkeeping.
-    var restorePlayback = Boolean(Play_PreviewId);
+    // Preserve the currently playing stream while closing the browsing overlay.
+    var hasSelectedPreview = Boolean(Play_PreviewId),
+        selectedStream = Sidepannel_GetObj();
 
-    // Keep PlayerMode true while Hide tears down the preview so its cleanup knows
-    // whether PlayerObj[0] still belongs to the main stream.
-    Sidepannel_Hide();
+    Sidepannel_Hide(false, true);
     Sidepannel_PlayerMode = false;
     Main_addEventListener('keydown', Play_handleKeyDown);
 
-    // A native preview replaced the main player. Reload the saved live stream.
-    if (restorePlayback && Play_isOn && !Main_isStopped) {
-        Play_Resume();
+    if (hasSelectedPreview && selectedStream && Play_isOn && !Main_isStopped) {
+        // Play_Start consumes Play_PreviewURL/ResponseText and FixViewPosition
+        // promotes the already-running preview to full screen without reloading it.
+        Main_OpenLiveStream(selectedStream, Sidepannel_PosFeed, UserLiveFeed_side_ids, Play_handleKeyDown, false);
+    } else {
+        OSInterface_AnimatePlayerViewSidePanel(false);
     }
 }
 
@@ -946,6 +929,20 @@ function Sidepannel_userLiveKeyRight() {
 }
 
 function Sidepannel_userLiveKeyEnter() {
+    if (Sidepannel_PlayerMode) {
+        if (
+            !UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos] &&
+            Sidepannel_ObjNotNull() &&
+            (!Play_PreviewId || !Main_A_equals_B(Play_PreviewId, Sidepannel_GetObj()[14]))
+        ) {
+            Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
+            Sidepannel_CheckIfIsLiveStartId = null;
+            Sidepannel_PreviewSelectionGeneration++;
+            Sidepannel_CheckIfIsLive();
+        }
+        return;
+    }
+
     if (!UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos] && Sidepannel_ObjNotNull()) {
         var playerMode = Sidepannel_PlayerMode;
         // Let preview cleanup see PlayerMode before it is cleared.
@@ -970,8 +967,7 @@ function Sidepannel_handleKeyDown(event) {
         case KEY_RETURN:
         case KEY_3:
             if (Sidepannel_PlayerMode) {
-                // Back confirms the stream currently shown in the native preview.
-                Sidepannel_userLiveKeyEnter();
+                Sidepannel_ClosePlayerFeed();
             } else {
                 Sidepannel_Hide();
                 Main_SwitchScreen();
@@ -979,8 +975,7 @@ function Sidepannel_handleKeyDown(event) {
             break;
         case KEY_RIGHT:
             if (Sidepannel_PlayerMode) {
-                // Right is also a direct activation while browsing the player feed.
-                Sidepannel_userLiveKeyEnter();
+                Sidepannel_ClosePlayerFeed();
             } else {
                 Sidepannel_userLiveKeyRight();
             }
