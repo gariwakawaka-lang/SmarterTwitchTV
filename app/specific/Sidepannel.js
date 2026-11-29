@@ -459,8 +459,9 @@ function Sidepannel_CheckIfIsLive() {
 
 var Sidepannel_PlayerViewSidePanelSet;
 function Sidepannel_CheckIfIsLiveResult(StreamData, x, y) {
-    // In player mode accept only the response belonging to an explicit OK request.
-    if (Sidepannel_PlayerMode && !Sidepannel_ManualPreviewPending) return;
+    // Player-feed mode never owns a preview decoder. Reject every playlist callback,
+    // including legacy/manual callbacks that were already in flight before the mode changed.
+    if (Sidepannel_PlayerMode) return;
 
     if (
         !Main_isStopped &&
@@ -508,6 +509,9 @@ function Sidepannel_CheckIfIsLiveResult(StreamData, x, y) {
 }
 
 function Sidepannel_OnPreviewReady() {
+    // Native preview-player callbacks belong to the legacy feed mode only.
+    if (Sidepannel_PlayerMode) return;
+
     var pending = Sidepannel_PendingPreview;
     if (
         !pending ||
@@ -527,6 +531,7 @@ function Sidepannel_OnPreviewReady() {
 }
 
 function Sidepannel_OnPreviewError() {
+    if (Sidepannel_PlayerMode) return;
     Sidepannel_PendingPreview = null;
     Sidepannel_ManualPreviewPending = false;
 }
