@@ -556,10 +556,13 @@ const cancelStagingSandbox = {
     Sidepannel_PendingPreview: {id: 'stale-candidate'},
     Sidepannel_PlayerMode: true,
     Sidepannel_PreviewPos: -1,
+    Sidepannel_CheckIfIsLiveStartId: null,
+    Sidepannel_UpdateSinceId: null,
     Main_clearTimeout: () => {},
     Main_IsOn_OSInterface: true,
     OSInterface_ClearFeedPlayer: () => { cancelStagingSandbox.feedClears++; },
     OSInterface_ClearSidePanelPlayer: () => { cancelStagingSandbox.mainClears++; },
+    Play_CheckIfIsLiveCleanEnd: () => {},
     Sidepannel_HideWarningDialog: () => {},
     feedClears: 0,
     mainClears: 0
