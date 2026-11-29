@@ -105,6 +105,20 @@ jobs:
                   GH_TOKEN: ${{ github.token }}
               run: |
                   code="${{ steps.version.outputs.code }}"
+                  main_manifest_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/ota-latest/main-app-manifest.json"
+                  main_manifest_code=""
+                  for attempt in $(seq 1 90); do
+                      if curl -fsSL -H "Cache-Control: no-cache" "${main_manifest_url}?check=$(date +%s)" -o main-app-manifest.json; then
+                          main_manifest_code=$(node -e "try { process.stdout.write(String(JSON.parse(require('fs').readFileSync('main-app-manifest.json','utf8')).versionCode)); } catch (_) {}")
+                          if [ "$main_manifest_code" = "$code" ]; then break; fi
+                      fi
+                      echo "Waiting for main-app manifest version $code (attempt $attempt/90; found ${main_manifest_code:-none})"
+                      sleep 10
+                  done
+                  if [ "$main_manifest_code" != "$code" ]; then
+                      echo "::error::Matching main-app manifest version $code was not published; refusing to publish OTA manifest"
+                      exit 1
+                  fi
                   hash=$(awk '{print $1}' ota-sha256.txt)
                   cat > ota-manifest.json <<EOF
                   {
