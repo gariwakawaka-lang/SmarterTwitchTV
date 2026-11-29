@@ -46,6 +46,14 @@ android {
         debug {
             applicationIdSuffix ".debug"
         }
+        // Separate, permanently signed package for root-based OTA updates.
+        // It installs beside the temporary CI debug package without deleting its data.
+        ota {
+            initWith release
+            applicationIdSuffix ".ota"
+            signingConfig null
+            matchingFallbacks = ['release']
+        }
     }
 
     compileOptions {
