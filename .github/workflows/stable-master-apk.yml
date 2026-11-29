@@ -7,7 +7,7 @@ on:
             - 'apk/**'
             - 'app/**'
             - 'release/scripts/**'
-            - '.github/workflows/experimental-player-build.yml'
+            - '.github/workflows/stable-master-apk.yml'
 
 permissions:
     contents: read
