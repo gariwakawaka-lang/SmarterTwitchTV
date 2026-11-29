@@ -1204,6 +1204,11 @@ function Sidepannel_handleKeyDownMain(event) {
             break;
         case KEY_3:
         case KEY_LEFT:
+            // Opening the feed changes the active key owner during this keydown.
+            // Stop this same LEFT event here: the player handler was already registered
+            // before the feed guard, so it could otherwise receive the opening key too.
+            if (event.preventDefault) event.preventDefault();
+            if (event.stopImmediatePropagation) event.stopImmediatePropagation();
             Sidepannel_MainKeyLeft();
             break;
         case KEY_PG_UP:
