@@ -3478,7 +3478,10 @@ public class PlayerActivity extends Activity {
                 // Keep the last rendered frame visible while the next feed stream buffers.
                 // This reuses the existing single PlayerView and avoids a second SurfaceView.
                 PlayerObj[0].playerView.setKeepContentOnPlayerReset(true);
-                PlayerObj[0].playerView.setLayoutParams(PlayerViewSidePanel);
+                // If the open-panel animation is already running, let it finish at its target.
+                if (SidePanelLayoutAnimator == null) {
+                    PlayerObj[0].playerView.setLayoutParams(PlayerViewSidePanel);
+                }
 
                 Set_PlayerObj(true, 1, 0, 0, 0);
 
