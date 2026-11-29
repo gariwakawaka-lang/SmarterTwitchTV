@@ -111,83 +111,64 @@ function Sidepannel_SetPlayerModeKeyGuard(enabled) {
 function Sidepannel_SetPlayerOverlay(show) {
     var getElement = typeof Main_getElementById === 'function' ? Main_getElementById : function () { return null; },
         feed = (typeof Sidepannel_scenefeed !== 'undefined' && Sidepannel_scenefeed) || getElement('scenefeed'),
-        panel = (typeof Sidepannel_SidepannelDoc !== 'undefined' && Sidepannel_SidepannelDoc) || getElement('side_panel'),
         scene = (typeof Main_Scene2Doc !== 'undefined' && Main_Scene2Doc) || getElement('scene2');
 
     if (show) {
-        if (!feed || !panel || !scene || !feed.parentNode || !panel.parentNode) return false;
-        if (feed.parentNode === scene && panel.parentNode === scene) return true;
+        if (!feed || !scene || !feed.parentNode) return false;
+        if (feed.parentNode === scene) return true;
 
-        // Both pieces of the feed UI are siblings in scene1. Moving only scenefeed
-        // leaves the actual channel rail behind; when scene1 fades, the rail vanishes
-        // while PlayerMode keeps consuming UP/DOWN. Move and restore them as one unit.
-        var elements = [feed, panel];
-        Sidepannel_PlayerOverlayState = [];
+        // side_panel is already a child of scenefeed. Move the complete feed subtree
+        // as one unit so its rail, thumbnail and warning UI keep their original DOM
+        // relationships and event ownership while the browsing scene is hidden.
+        Sidepannel_PlayerOverlayState = {
+            element: feed,
+            parent: feed.parentNode,
+            nextSibling: feed.nextSibling,
+            position: feed.style.position,
+            top: feed.style.top,
+            left: feed.style.left,
+            width: feed.style.width,
+            height: feed.style.height,
+            transform: feed.style.transform,
+            zIndex: feed.style.zIndex,
+            pointerEvents: feed.style.pointerEvents,
+            opacity: feed.style.opacity,
+            background: feed.style.background
+        };
 
-        for (var i = 0; i < elements.length; i++) {
-            var element = elements[i],
-                state = {
-                    element: element,
-                    parent: element.parentNode,
-                    nextSibling: element.nextSibling,
-                    position: element.style.position,
-                    top: element.style.top,
-                    left: element.style.left,
-                    width: element.style.width,
-                    height: element.style.height,
-                    transform: element.style.transform,
-                    zIndex: element.style.zIndex,
-                    pointerEvents: element.style.pointerEvents,
-                    opacity: element.style.opacity,
-                    background: element.style.background
-                };
-
-            Sidepannel_PlayerOverlayState.push(state);
-            scene.appendChild(element);
-
-            element.style.position = 'absolute';
-            element.style.pointerEvents = 'auto';
-            element.style.opacity = '1';
-
-            if (element === feed) {
-                element.style.top = '0';
-                element.style.left = '0';
-                element.style.width = '100%';
-                element.style.height = '100%';
-                element.style.transform = 'none';
-                element.style.zIndex = '40';
-                element.style.background = 'transparent';
-            } else {
-                // Keep the channel rail's stylesheet transform and dimensions.
-                // Only raise it above the feed background in scene2.
-                element.style.zIndex = '50';
-            }
-        }
+        scene.appendChild(feed);
+        feed.style.position = 'absolute';
+        feed.style.top = '0';
+        feed.style.left = '0';
+        feed.style.width = '100%';
+        feed.style.height = '100%';
+        feed.style.transform = 'none';
+        feed.style.zIndex = '50';
+        feed.style.pointerEvents = 'auto';
+        feed.style.opacity = '1';
+        feed.style.background = 'transparent';
         return true;
     }
 
-    var states = Sidepannel_PlayerOverlayState;
-    if (!states) return false;
+    var state = Sidepannel_PlayerOverlayState;
+    if (!state) return false;
 
-    for (var j = 0; j < states.length; j++) {
-        var saved = states[j];
-        if (saved.nextSibling && saved.nextSibling.parentNode === saved.parent) {
-            saved.parent.insertBefore(saved.element, saved.nextSibling);
-        } else {
-            saved.parent.appendChild(saved.element);
-        }
-
-        saved.element.style.position = saved.position;
-        saved.element.style.top = saved.top;
-        saved.element.style.left = saved.left;
-        saved.element.style.width = saved.width;
-        saved.element.style.height = saved.height;
-        saved.element.style.transform = saved.transform;
-        saved.element.style.zIndex = saved.zIndex;
-        saved.element.style.pointerEvents = saved.pointerEvents;
-        saved.element.style.opacity = saved.opacity;
-        saved.element.style.background = saved.background;
+    if (state.nextSibling && state.nextSibling.parentNode === state.parent) {
+        state.parent.insertBefore(state.element, state.nextSibling);
+    } else {
+        state.parent.appendChild(state.element);
     }
+
+    state.element.style.position = state.position;
+    state.element.style.top = state.top;
+    state.element.style.left = state.left;
+    state.element.style.width = state.width;
+    state.element.style.height = state.height;
+    state.element.style.transform = state.transform;
+    state.element.style.zIndex = state.zIndex;
+    state.element.style.pointerEvents = state.pointerEvents;
+    state.element.style.opacity = state.opacity;
+    state.element.style.background = state.background;
 
     Sidepannel_PlayerOverlayState = null;
     return true;
