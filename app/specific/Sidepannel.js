@@ -64,7 +64,7 @@ var Sidepannel_PlayerOverlayState = null;
 var Sidepannel_PlayerModeKeyGuard = null;
 
 function Sidepannel_SetPlayerModeKeyGuard(enabled) {
-    if (!Main_body) return;
+    if (typeof Main_body === 'undefined' || !Main_body) return;
 
     if (!enabled) {
         if (Sidepannel_PlayerModeKeyGuard) {
