@@ -493,6 +493,13 @@ public class PlayerActivity extends Activity {
 
             initializeWebview();
 
+            // Only the permanently signed OTA package checks the fork's private update channel.
+            // Wait until startup settles; if a stream is active when the APK finishes downloading,
+            // leave it untouched and retry on the next app launch.
+            if (BuildConfig.APPLICATION_ID.endsWith(".ota")) {
+                OtaUpdater.start(this, () -> PlayerObj[0].player == null && !IsStopped);
+            }
+
             StopNotificationService();
 
             try {
