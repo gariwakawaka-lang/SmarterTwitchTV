@@ -130,23 +130,6 @@ jobs:
                   sha256sum "${{ steps.version.outputs.apk }}" | tee main-app-sha256.txt
                   rm -f "$ks"
 
-            - name: Publish main-app manifest to the OTA channel
-              if: steps.plan.outputs.build == 'true' && steps.plan.outputs.publish == 'true'
-              env:
-                  GH_TOKEN: ${{ github.token }}
-              run: |
-                  code="${{ steps.version.outputs.code }}"
-                  hash=$(awk '{print $1}' main-app-sha256.txt)
-                  cat > main-app-manifest.json <<EOF
-                  {
-                    "packageName": "com.gariwakawaka.smarterpurpletv",
-                    "versionCode": $code,
-                    "apkUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/$code/${{ steps.version.outputs.apk }}",
-                    "sha256": "$hash"
-                  }
-                  EOF
-                  gh release upload ota-latest main-app-manifest.json --clobber
-
             - name: Release notes
               if: steps.plan.outputs.build == 'true'
               run: |
@@ -176,3 +159,20 @@ jobs:
                       --target "$GITHUB_SHA" \
                       --title "3.0.${{ steps.version.outputs.code }} (Web ${{ steps.version.outputs.web }})" \
                       --notes-file notes.md
+
+            - name: Publish main-app manifest to the OTA channel
+              if: steps.plan.outputs.build == 'true' && steps.plan.outputs.publish == 'true'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  code="${{ steps.version.outputs.code }}"
+                  hash=$(awk '{print $1}' main-app-sha256.txt)
+                  cat > main-app-manifest.json <<EOF
+                  {
+                    "packageName": "com.gariwakawaka.smarterpurpletv",
+                    "versionCode": $code,
+                    "apkUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/$code/${{ steps.version.outputs.apk }}",
+                    "sha256": "$hash"
+                  }
+                  EOF
+                  gh release upload ota-latest main-app-manifest.json --clobber
