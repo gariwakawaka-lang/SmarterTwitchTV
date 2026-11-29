@@ -386,6 +386,32 @@ s.Sidepannel_handleKeyDown({keyCode: 39});
 check(selectedStreamActivations === 0 && playerFeedCloses === 2, 'Right closes player feed without requesting another stream');
 s.Sidepannel_PlayerMode = false;
 
+/* The LEFT event that opens player-mode feed must not leak to the old player key handler. */
+const mainKeyAst = UglifyJS.parse(fs.readFileSync('app/specific/Sidepannel.js', 'utf8'));
+const mainKeyNode = mainKeyAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_handleKeyDownMain');
+assert.ok(mainKeyNode, 'Sidepannel_handleKeyDownMain exists');
+const mainKeySandbox = {};
+vm.createContext(mainKeySandbox);
+let openingFeedCalls = 0,
+    openingEventPrevented = false,
+    openingEventStopped = false;
+Object.assign(mainKeySandbox, {
+    KEY_3: 51,
+    KEY_LEFT: 37,
+    AddUser_UserHasToken: () => true,
+    KickUser_IsKickOnly: () => false,
+    Main_removeEventListener: () => {},
+    Sidepannel_StartFeed: () => { openingFeedCalls++; }
+});
+vm.runInContext(mainKeyNode.print_to_string(), mainKeySandbox);
+mainKeySandbox.Sidepannel_handleKeyDownMain({
+    keyCode: 37,
+    preventDefault: () => { openingEventPrevented = true; },
+    stopImmediatePropagation: () => { openingEventStopped = true; }
+});
+check(openingFeedCalls === 1 && openingEventPrevented && openingEventStopped,
+    'opening LEFT is consumed before the legacy player handler can process the same key event');
+
 /* Player overlay shows only the vertical stream list; hide the browse-scene preview card. */
 const updateThumbNode = sideAst.body.find(n => n instanceof UglifyJS.AST_Defun && n.name.name === 'Sidepannel_UpdateThumb');
 assert.ok(updateThumbNode, 'Sidepannel_UpdateThumb exists in production source');
