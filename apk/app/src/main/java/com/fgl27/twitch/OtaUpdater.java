@@ -86,8 +86,12 @@ final class OtaUpdater {
                 return;
             }
 
-            Log.w(TAG, "Root installation unavailable or failed; opening Android installer");
-            showToast(activity, "Не удалось установить через Magisk. Открываю системный установщик.");
+            Log.w(TAG, "Root installation unavailable or failed; using the Android package installer");
+            if (!rootGranted) {
+                showToast(activity, "Magisk не предоставил root-доступ. Открываю системный установщик APK.");
+            } else {
+                showToast(activity, "Root-установка не прошла. Открываю системный установщик APK.");
+            }
             stage = "system-installer";
             if (!Tools.installPackage(activity, apk.getAbsolutePath())) {
                 Log.e(TAG, "System installer could not be opened");
