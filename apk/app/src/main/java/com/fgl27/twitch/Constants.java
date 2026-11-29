@@ -23,13 +23,13 @@ package com.fgl27.twitch;
 public final class Constants {
 
     //Load the page from assets for testing
-    private static final boolean LoadFromAssets = false;
+    private static final boolean LoadFromAssets = BuildConfig.BUILD_TYPE.equals("ota");
 
     static final String PageUrl = LoadFromAssets
-        ? "file:///android_asset/app/index.html"
+        ? "file:///android_asset/release/index.html"
         : "https://gariwakawaka-lang.github.io/SmarterTwitchTV/release/index.html";
     static final String KeyPageUrl = LoadFromAssets
-        ? "file:///android_asset/app/Extrapage/index.html"
+        ? "file:///android_asset/release/extrapageindex.html"
         : "https://gariwakawaka-lang.github.io/SmarterTwitchTV/release/extrapageindex.html";
 
     static final String PageUrlBackup = "https://smarttv-client-for-twitch.web.app/index.html";
