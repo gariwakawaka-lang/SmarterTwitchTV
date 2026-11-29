@@ -430,19 +430,19 @@ function Sidepannel_CheckIfIsLiveStart() {
 }
 
 function Sidepannel_CheckIfIsLive(manualRequest) {
-    // A feed opened from the player must only load a stream after explicit OK.
-    // Legacy delayed previews are blocked, while the explicit OK path is allowed through.
-    if (Sidepannel_PlayerMode && !manualRequest) {
+    // Player-feed mode is a browse-only surface. The live player shown in the
+    // preview rectangle is always the existing main player. Never create a
+    // second decoder just because focus moved or OK was pressed.
+    if (Sidepannel_PlayerMode) {
         Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
         Sidepannel_CheckIfIsLiveStartId = null;
+        Sidepannel_ManualPreviewPending = false;
         return;
     }
 
     if (!Main_IsOn_OSInterface) {
         return;
     }
-
-    if (Sidepannel_PlayerMode && manualRequest) Sidepannel_ManualPreviewPending = true;
 
     if (!Main_isStopped && Sidepannel_ObjNotNull() && Sidepannel_isShowingUserLive()) {
         var channel = PlayHLS_Id(UserLiveFeed_DataObj[UserLiveFeedobj_UserLivePos][Sidepannel_PosFeed]);
@@ -1033,32 +1033,41 @@ function Sidepannel_Scroll() {
     Sidepannel_ScroolDoc.style.transform = 'translateY(0)';
 }
 
-function Sidepannel_ClosePlayerFeed() {
-    // Preserve the currently playing stream while closing the browsing overlay.
-    var hasSelectedPreview = Boolean(Play_PreviewId && Sidepannel_PreviewPos >= 0),
-        previewPosition = Sidepannel_PreviewPos >= 0 ? Sidepannel_PreviewPos : Sidepannel_PosFeed,
-        selectedStream = Sidepannel_GetObjPos(previewPosition);
+function Sidepannel_ClosePlayerFeed(openSelected) {
+    // The side panel is browse-only. Keep the existing main decoder alive while
+    // browsing, and only start a different stream after an explicit OK.
+    var selectedPosition = Sidepannel_PosFeed,
+        selectedStream = Sidepannel_ObjNotNullPos(selectedPosition) ? Sidepannel_GetObjPos(selectedPosition) : null,
+        selectedId = selectedStream ? selectedStream[14] : null,
+        currentId = Play_data && Play_data.data && Play_data.data.length ? Play_data.data[14] : null,
+        shouldOpenSelected = Boolean(openSelected && selectedStream && selectedId && !Main_A_equals_B(currentId, selectedId));
+
+    Main_clearTimeout(Sidepannel_PreviewMoveTimeoutId);
+    Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
+    Sidepannel_CheckIfIsLiveStartId = null;
+    Sidepannel_PendingPreview = null;
+    Sidepannel_ManualPreviewPending = false;
+    Sidepannel_PreviewPos = -1;
+    Sidepannel_AnimatePromotion = false;
+
+    // Restore the same main PlayerView before handing the key owner back.
+    // No preview player exists in this mode, so there is nothing to promote.
+    if (Main_IsOn_OSInterface && Play_isOn && !Main_isStopped) {
+        OSInterface_AnimatePlayerViewSidePanel(false);
+    }
 
     Sidepannel_Hide(false, true);
     Sidepannel_PlayerMode = false;
     Main_addEventListener('keydown', Play_handleKeyDown);
 
-    Main_clearTimeout(Sidepannel_PreviewMoveTimeoutId);
-    if (hasSelectedPreview && selectedStream && Play_isOn && !Main_isStopped) {
-        // Play_Start consumes Play_PreviewURL/ResponseText and promotes the
-        // already-running preview to full screen without requesting the stream again.
-        Sidepannel_AnimatePromotion = true;
-        Main_OpenLiveStream(selectedStream, previewPosition, UserLiveFeed_side_ids, Play_handleKeyDown, false);
-    } else {
-        Sidepannel_AnimatePromotion = false;
-        Sidepannel_PendingPreview = null;
-        OSInterface_AnimatePlayerViewSidePanel(false);
+    if (shouldOpenSelected) {
+        Main_OpenLiveStream(selectedStream, selectedPosition, UserLiveFeed_side_ids, Play_handleKeyDown, false);
     }
 }
 
 function Sidepannel_userLiveKeyRight() {
     if (Sidepannel_PlayerMode) {
-        Sidepannel_ClosePlayerFeed();
+        Sidepannel_ClosePlayerFeed(false);
         return;
     }
     Sidepannel_HideEle(false, true);
@@ -1071,15 +1080,8 @@ function Sidepannel_userLiveKeyRight() {
 function Sidepannel_userLiveKeyEnter() {
     if (Sidepannel_PlayerMode) {
         if (!UserLiveFeed_loadingData[UserLiveFeedobj_UserLivePos] && Sidepannel_ObjNotNull()) {
-            var selectedId = Sidepannel_GetObj()[14],
-                currentId = Play_PreviewId || (Play_data && Play_data.data && Play_data.data[14]);
-
-            if (!currentId || !Main_A_equals_B(currentId, selectedId)) {
-                Main_clearTimeout(Sidepannel_CheckIfIsLiveStartId);
-                Sidepannel_CheckIfIsLiveStartId = null;
-                Sidepannel_PreviewSelectionGeneration++;
-                Sidepannel_CheckIfIsLive(true);
-            }
+            // OK is the only action that may change the stream while browsing.
+            Sidepannel_ClosePlayerFeed(true);
         }
         return;
     }
@@ -1108,7 +1110,7 @@ function Sidepannel_handleKeyDown(event) {
         case KEY_RETURN:
         case KEY_3:
             if (Sidepannel_PlayerMode) {
-                Sidepannel_ClosePlayerFeed();
+                Sidepannel_ClosePlayerFeed(false);
             } else {
                 Sidepannel_Hide();
                 Main_SwitchScreen();
@@ -1116,7 +1118,7 @@ function Sidepannel_handleKeyDown(event) {
             break;
         case KEY_RIGHT:
             if (Sidepannel_PlayerMode) {
-                Sidepannel_ClosePlayerFeed();
+                Sidepannel_ClosePlayerFeed(false);
             } else {
                 Sidepannel_userLiveKeyRight();
             }
