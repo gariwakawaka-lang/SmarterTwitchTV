@@ -1666,7 +1666,11 @@
             }
 
             .player_feed_compact .side_panel_feed_number {
-                z-index: 6;
+                z-index: 20;
+                /* The right edge is occupied by the live/viewer block and by the
+                   adjacent preview layer. Put the channel number in the intentional
+                   gap between the nickname and the online/viewer block. */
+                right: 21.5%;
             }
 
             .player_feed_compact .side_panel_feed_top {

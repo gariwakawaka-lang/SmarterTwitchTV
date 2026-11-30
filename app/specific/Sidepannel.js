@@ -779,10 +779,11 @@ function Sidepannel_StartFeed() {
     Sidepannel_HideMain(true);
 
     if (Sidepannel_PlayerMode && Main_IsOn_OSInterface && Play_isOn && !Main_isStopped) {
-        // Move the existing main PlayerView into the preview rectangle. A candidate
-        // stream is staged offscreen and its ready decoder is promoted into this view.
+        // Calculate the small staging rectangle for PlayerObj[4], but keep the
+        // already-playing main PlayerView fullscreen. ReUsePlayer(0) will promote
+        // the ready decoder into that same fullscreen view. Moving player 0 into
+        // the card rectangle is what caused the rest of the screen to go black.
         Sidepannel_SetPlayerViewSidePanel();
-        OSInterface_AnimatePlayerViewSidePanel(true);
     }
 }
 
@@ -1093,11 +1094,11 @@ function Sidepannel_ClosePlayerFeed(openSelected) {
     Sidepannel_PreviewPos = -1;
     Sidepannel_AnimatePromotion = false;
 
-    // Return the same main PlayerView to fullscreen. If a preview was already
-    // promoted, the native main decoder now carries that channel, so restore or
-    // commit the appropriate stream after the panel has relinquished key focus.
-    if (Main_IsOn_OSInterface && Play_isOn && !Main_isStopped) {
-        OSInterface_AnimatePlayerViewSidePanel(false);
+    // The main PlayerView stays fullscreen for the entire browsing session.
+    // Cancel only an unpromoted staging decoder; never resize or clear player 0.
+    if (Main_IsOn_OSInterface && Sidepannel_PendingPreview) {
+        OSInterface_ClearFeedPlayer();
+        Sidepannel_PendingPreview = null;
     }
 
     Sidepannel_Hide(false, true);
